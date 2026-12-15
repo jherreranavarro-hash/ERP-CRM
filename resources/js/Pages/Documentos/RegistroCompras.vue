@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import type { Paginado } from '@/types';
 import Encabezado from '@/Components/Encabezado.vue';
 import Chip from '@/Components/Chip.vue';
@@ -43,18 +43,22 @@ const tono: Record<string, 'neutro' | 'alerta' | 'info' | 'ok' | 'error' | 'nara
 };
 
 const cargando = ref(false);
-const carga = useForm<{ archivo: File | null; centro_costo_id: number | null }>({ archivo: null, centro_costo_id: null });
+const tipoCarga = ref<'rcv' | 'xml' | 'planilla'>('rcv');
+const carga = useForm<{ archivo: File | null; archivos: File[]; centro_costo_id: number | null }>({ archivo: null, archivos: [], centro_costo_id: null });
+const listo = () => (tipoCarga.value === 'xml' ? carga.archivos.length > 0 : !!carga.archivo);
 function importar() {
-    carga.post('/documentos/registro-de-compras/importar', { forceFormData: true, preserveScroll: true, onSuccess: () => { cargando.value = false; carga.reset(); } });
+    const ruta = { rcv: 'rcv', xml: 'xml', planilla: 'importar' }[tipoCarga.value];
+    carga.transform((datos) => (tipoCarga.value === 'xml' ? { archivos: datos.archivos } : tipoCarga.value === 'rcv' ? { archivo: datos.archivo } : { archivo: datos.archivo, centro_costo_id: datos.centro_costo_id }))
+        .post(`/documentos/registro-de-compras/${ruta}`, { forceFormData: true, preserveScroll: true, onSuccess: () => { cargando.value = false; carga.reset(); } });
 }
 const exportar = () => (window.location.href = `/documentos/registro-de-compras?${new URLSearchParams({ ...consulta(), exportar: '1' })}`);
 </script>
 
 <template>
     <Head title="Registro de compras" />
-    <Encabezado titulo="Registro de compras" bajada="Documentos recibidos de proveedores, con su estado de pago y la imputación sugerida. Se cargan desde la planilla de pagos; el RCV y los XML del SII llegan en la fase 2.">
+    <Encabezado titulo="Registro de compras" bajada="Documentos recibidos de proveedores, con su estado de pago y la imputación sugerida. Se cargan desde el RCV y los XML del SII, o desde la planilla de pagos.">
         <button v-if="puede('documentos.registro-de-compras.exportar')" class="btn btn-secundario" @click="exportar"><Icono nombre="descargar" :tamano="18" /> Exportar</button>
-        <button v-if="puede('documentos.registro-de-compras.importar')" class="btn btn-primario" @click="cargando = true"><Icono nombre="mas" :tamano="18" /> Cargar planilla</button>
+        <button v-if="puede('documentos.registro-de-compras.importar')" class="btn btn-primario" @click="cargando = true"><Icono nombre="mas" :tamano="18" /> Cargar documentos</button>
     </Encabezado>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -89,7 +93,7 @@ const exportar = () => (window.location.href = `/documentos/registro-de-compras?
                             <div class="num text-[13px] text-grafito">{{ d.rut ? rut(d.rut) : '' }}</div>
                         </td>
                         <td class="whitespace-nowrap">
-                            <div>{{ d.tipo }} <span class="num font-semibold">N° {{ d.folio }}</span></div>
+                            <Link :href="`/documentos/compras/${d.id}`" class="text-naranja-profundo">{{ d.tipo }} <span class="num font-semibold">N° {{ d.folio }}</span></Link>
                             <div v-if="d.tipo_servicio" class="text-[13px] text-grafito">{{ d.tipo_servicio }}</div>
                         </td>
                         <td class="num whitespace-nowrap text-right font-semibold" :class="d.es_nota_credito && 'text-estado-ok'">{{ pesos(d.monto) }}</td>
@@ -114,23 +118,40 @@ const exportar = () => (window.location.href = `/documentos/registro-de-compras?
         <Paginacion :datos="documentos" nombre="documentos" />
     </div>
 
-    <Modal :abierto="cargando" titulo="Cargar planilla de pago a proveedores" @cerrar="cargando = false">
+    <Modal :abierto="cargando" titulo="Cargar documentos" @cerrar="cargando = false">
+        <div class="mb-5 flex flex-wrap gap-2" role="tablist">
+            <button v-for="(n, k) in { rcv: 'RCV del SII', xml: 'XML de facturas', planilla: 'Planilla de pagos' }" :key="k" role="tab" :aria-selected="tipoCarga === k" class="btn btn-sm" :class="tipoCarga === k ? 'btn-primario' : 'btn-secundario'" @click="tipoCarga = k; carga.clearErrors()">{{ n }}</button>
+        </div>
         <form id="form-carga" class="grid gap-5" @submit.prevent="importar">
-            <p class="text-[15px] text-grafito">
-                Planilla .xlsx con una fila por documento y columnas Emisor (RUT), Razón social, Documento, Folio, Fecha, Monto y Estado.
-                Los proveedores que no existan se crean. Volver a cargar la misma planilla actualiza los estados sin duplicar documentos.
-            </p>
-            <Campo etiqueta="Archivo" id="archivo" :error="carga.errors.archivo" obligatorio>
-                <input id="archivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="block w-full text-[15px]"
-                    @change="carga.archivo = ($event.target as HTMLInputElement).files?.[0] ?? null" />
-            </Campo>
-            <Campo etiqueta="Centro de costo por defecto" id="centro" :error="carga.errors.centro_costo_id" ayuda="Se usa cuando el proveedor no tiene uno propio.">
-                <select id="centro" v-model="carga.centro_costo_id" class="campo h-11"><option :value="null">Automático (centro general de la empresa)</option><option v-for="c in centros" :key="c.id" :value="c.id">{{ c.codigo }} {{ c.nombre }}</option></select>
-            </Campo>
+            <template v-if="tipoCarga === 'rcv'">
+                <p class="text-[15px] text-grafito">En sii.cl, Registro de Compras y Ventas → Compras → Descargar detalles: sube el archivo CSV del mes. Trae neto, IVA y la fecha de recepción para aceptar o reclamar.</p>
+                <Campo etiqueta="Archivo CSV" id="archivo-rcv" :error="carga.errors.archivo" obligatorio>
+                    <input id="archivo-rcv" type="file" accept=".csv,text/csv" class="block w-full text-[15px]" @change="carga.archivo = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+                </Campo>
+            </template>
+            <template v-else-if="tipoCarga === 'xml'">
+                <p class="text-[15px] text-grafito">Los XML que mandan los proveedores (EnvioDTE). Puedes elegir varios a la vez; se guardan junto al documento con su detalle.</p>
+                <Campo etiqueta="Archivos XML" id="archivos-xml" :error="carga.errors.archivos ?? (carga.errors as Record<string, string>)['archivos.0']" obligatorio>
+                    <input id="archivos-xml" type="file" multiple accept=".xml,application/xml,text/xml" class="block w-full text-[15px]" @change="carga.archivos = Array.from(($event.target as HTMLInputElement).files ?? [])" />
+                </Campo>
+            </template>
+            <template v-else>
+                <p class="text-[15px] text-grafito">
+                    Planilla .xlsx con una fila por documento y columnas Emisor (RUT), Razón social, Documento, Folio, Fecha, Monto y Estado.
+                    Los proveedores que no existan se crean. Volver a cargar la misma planilla actualiza los estados sin duplicar documentos.
+                </p>
+                <Campo etiqueta="Archivo" id="archivo" :error="carga.errors.archivo" obligatorio>
+                    <input id="archivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="block w-full text-[15px]"
+                        @change="carga.archivo = ($event.target as HTMLInputElement).files?.[0] ?? null" />
+                </Campo>
+                <Campo etiqueta="Centro de costo por defecto" id="centro" :error="carga.errors.centro_costo_id" ayuda="Se usa cuando el proveedor no tiene uno propio.">
+                    <select id="centro" v-model="carga.centro_costo_id" class="campo h-11"><option :value="null">Automático (centro general de la empresa)</option><option v-for="c in centros" :key="c.id" :value="c.id">{{ c.codigo }} {{ c.nombre }}</option></select>
+                </Campo>
+            </template>
         </form>
         <template #pie>
             <button class="btn btn-secundario" @click="cargando = false">Cancelar</button>
-            <button type="submit" form="form-carga" class="btn btn-primario" :disabled="carga.processing || !carga.archivo">{{ carga.processing ? 'Cargando…' : 'Cargar' }}</button>
+            <button type="submit" form="form-carga" class="btn btn-primario" :disabled="carga.processing || !listo()">{{ carga.processing ? 'Cargando…' : 'Cargar' }}</button>
         </template>
     </Modal>
 </template>

@@ -156,7 +156,10 @@ class AsientosController extends Controller
     private function origen(Asiento $a): ?array
     {
         return match ($a->origen_tipo) {
-            // Las fases siguientes agregan documentos recibidos, obligaciones y pagos.
+            'documento_compra' => ($d = \App\Modules\Documentos\Models\DocumentoCompra::find($a->origen_id))
+                ? ['texto' => \App\Modules\Documentos\Models\DocumentoCompra::TIPOS[$d->tipo_dte]." N° {$d->folio}", 'url' => "/documentos/compras/{$d->id}"]
+                : ['texto' => 'Documento de compra', 'url' => null],
+            // Las fases siguientes agregan obligaciones y pagos.
             default => null,
         };
     }

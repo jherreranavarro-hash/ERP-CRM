@@ -17,6 +17,8 @@ use App\Http\Controllers\InvitacionController;
 use App\Http\Controllers\PendienteController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\Configuracion\TercerosController;
+use App\Http\Controllers\Documentos\BandejasController;
+use App\Http\Controllers\Documentos\DocumentosController;
 use App\Http\Controllers\Documentos\RegistroComprasController;
 use Illuminate\Support\Facades\Route;
 
@@ -109,6 +111,21 @@ Route::middleware('auth')->group(function () {
     Route::prefix('documentos')->name('documentos.')->group(function () {
         Route::get('registro-de-compras', [RegistroComprasController::class, 'index'])->middleware('permiso:documentos.registro-de-compras.ver')->name('registro');
         Route::post('registro-de-compras/importar', [RegistroComprasController::class, 'importar'])->middleware(['permiso:documentos.registro-de-compras.importar', 'throttle:10,1'])->name('registro.importar');
+        Route::post('registro-de-compras/rcv', [DocumentosController::class, 'importarRcv'])->middleware(['permiso:documentos.registro-de-compras.importar', 'throttle:10,1'])->name('registro.rcv');
+        Route::post('registro-de-compras/xml', [DocumentosController::class, 'importarXml'])->middleware(['permiso:documentos.registro-de-compras.importar', 'throttle:10,1'])->name('registro.xml');
+
+        Route::get('compras/{documento}', [DocumentosController::class, 'show'])->middleware('permiso:documentos.registro-de-compras.ver')->name('show');
+        Route::get('compras/{documento}/xml', [DocumentosController::class, 'xml'])->middleware('permiso:documentos.registro-de-compras.ver')->name('xml');
+        Route::post('compras/{documento}/imputar', [DocumentosController::class, 'imputar'])->middleware('permiso:documentos.por-imputar.editar')->name('imputar');
+        Route::post('compras/{documento}/aprobar', [DocumentosController::class, 'aprobar'])->middleware('permiso:documentos.por-imputar.aprobar')->name('aprobar');
+        Route::post('compras/{documento}/rechazar', [DocumentosController::class, 'rechazar'])->middleware('permiso:documentos.por-imputar.aprobar')->name('rechazar');
+        Route::post('compras/{documento}/anular', [DocumentosController::class, 'anular'])->middleware('permiso:documentos.por-imputar.eliminar')->name('anular');
+        Route::post('compras/{documento}/responder', [DocumentosController::class, 'responder'])->middleware('permiso:documentos.reclamos-sii.editar')->name('responder');
+
+        Route::get('por-imputar', [BandejasController::class, 'porImputar'])->middleware('permiso:documentos.por-imputar.ver')->name('por-imputar');
+        Route::post('por-imputar/masivo', [BandejasController::class, 'masivo'])->middleware('permiso:documentos.por-imputar.editar')->name('por-imputar.masivo');
+        Route::get('reclamos', [BandejasController::class, 'reclamos'])->middleware('permiso:documentos.reclamos-sii.ver')->name('reclamos');
+        Route::get('libro-de-compras', [BandejasController::class, 'libro'])->middleware('permiso:documentos.libro-de-compras.ver')->name('libro');
     });
 
     // Contabilidad: unidades de negocio, centros de costo, plan de cuentas, asientos y balances

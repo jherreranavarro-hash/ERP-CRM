@@ -30,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Parametros::class);
         $this->app->singleton(Auditoria::class);
         $this->app->bind(VerificadorCaptcha::class, CaptchaAritmetico::class);
+        // SII: simulado hasta que se habilite el certificado digital de cada empresa.
+        $this->app->bind(\App\Modules\Documentos\Sii\ClienteSii::class, \App\Modules\Documentos\Sii\SiiSimulado::class);
     }
 
     public function boot(): void

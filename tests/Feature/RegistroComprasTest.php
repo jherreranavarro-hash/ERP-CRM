@@ -222,9 +222,9 @@ class RegistroComprasTest extends TestCase
         $this->entrar($this->contador)->post('/documentos/registro-de-compras/importar', ['archivo' => UploadedFile::fake()->create('pagos.pdf', 10, 'application/pdf')])
             ->assertSessionHasErrors('archivo');
 
-        // El aprobador de unidad no ve el registro ni puede cargar.
+        // El aprobador de unidad ve el registro (para revisar lo que aprueba) pero no carga.
         $aprobador = $this->usuario($this->empresa, 'Aprobador de unidad');
-        $this->entrar($aprobador)->get('/documentos/registro-de-compras')->assertForbidden();
+        $this->entrar($aprobador)->get('/documentos/registro-de-compras')->assertOk();
         $this->entrar($aprobador)->post('/documentos/registro-de-compras/importar', [])->assertForbidden();
         // El tesorero lo ve pero no carga.
         $tesorero = $this->usuario($this->empresa, 'Tesorero');

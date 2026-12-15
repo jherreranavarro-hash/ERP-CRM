@@ -69,6 +69,17 @@ docker compose exec app php artisan documentos:importar-planilla /tmp/planilla.x
 
 La planilla tiene datos reales: no la subas al repositorio.
 
+## 7. Documentos del SII e imputación
+
+- **RCV:** en sii.cl, Registro de Compras y Ventas → Compras → *Descargar detalles* (CSV). Súbelo en **Registro de compras → Cargar documentos → RCV del SII**. Completa neto, IVA y fecha de recepción de los documentos que ya estaban (sin tocar su estado de pago) y agrega los que falten.
+- **XML:** los EnvioDTE que mandan los proveedores, varios a la vez, en la pestaña *XML de facturas*. Se guarda el archivo y el detalle de líneas. Solo se aceptan los dirigidos al RUT de la empresa activa.
+- **Bandeja por imputar:** cada documento trae un reparto sugerido (el último del proveedor en proporción, o su cuenta y centro por defecto). Se puede imputar uno a uno desde su ficha, con varias líneas por cuenta y centro, o en bloque con la sugerencia.
+- **Aprobación:** hasta el monto de *Aprobaciones → Documento imputado sin segunda aprobación* (1.000.000 por defecto) se contabiliza al imputar. Sobre ese monto, otra persona aprueba (quien imputa no puede). Al contabilizar se genera el asiento: gasto por centro + IVA crédito contra Proveedores; la nota de crédito al revés.
+- **Aceptar o reclamar:** documentos con recepción en el SII de los últimos 8 días. La conexión con el SII está simulada.
+- **Libro de compras:** por mes de recepción (o emisión si aún no está en el RCV), con exportación.
+
+Los documentos de la planilla no traen neto ni IVA: mientras no se cargue el RCV del mes, el IVA se estima en 19 % y el asiento lo indica.
+
 ## Qué corre adentro
 
 `app` (la aplicación web), `db` (PostgreSQL 16 con seguridad por empresa), `redis` (sesiones, caché y colas), `cola` (tareas en segundo plano: correos, importaciones, reportes) y `programador` (tareas programadas).

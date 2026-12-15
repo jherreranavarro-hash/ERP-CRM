@@ -17,7 +17,7 @@ class RolesSeeder extends Seeder
             ['Gerente', 'gerencia', ['*.ver', '*.exportar', '*.aprobar'], ['configuracion.parametros.proponer']],
             ['Contador', 'finanzas', ['documentos.*', 'acreedores.*', 'finanzas.*', 'reportes.*', 'configuracion.proveedores.*'], ['configuracion.parametros.ver', 'configuracion.parametros.proponer', 'tesoreria.vencimientos.ver']],
             ['Tesorero', 'tesoreria', ['tesoreria.*', 'reportes.antiguedad-de-deuda.*'], ['documentos.por-imputar.ver', 'documentos.registro-de-compras.ver', 'documentos.registro-de-compras.exportar', 'acreedores.obligaciones.ver', 'configuracion.proveedores.ver', 'finanzas.asientos-contables.ver']],
-            ['Aprobador de unidad', 'aprobador', ['documentos.por-imputar.ver', 'documentos.por-imputar.aprobar', 'acreedores.*.ver', 'acreedores.*.aprobar', 'reportes.resultado-por-unidad.ver', 'reportes.presupuesto.ver'], []],
+            ['Aprobador de unidad', 'aprobador', ['documentos.por-imputar.ver', 'documentos.registro-de-compras.ver', 'documentos.por-imputar.aprobar', 'acreedores.*.ver', 'acreedores.*.aprobar', 'reportes.resultado-por-unidad.ver', 'reportes.presupuesto.ver'], []],
             ['Auditor', 'auditor', ['*.ver', '*.exportar'], []],
         ];
 
