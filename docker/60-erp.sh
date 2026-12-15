@@ -1,7 +1,7 @@
 #!/bin/sh
 # Arranque del ERP en Docker. Solo el contenedor "app" (ERP_ROL=app) prepara todo:
 # genera secretos una vez, escribe el .env, migra y carga la demo. Colas, programador
-# y Reverb esperan a que "app" esté sano y leen el mismo .env desde el volumen.
+# esperan a que "app" esté sano y leen el mismo .env desde el volumen.
 set -e
 [ "$ERP_ROL" = "app" ] || exit 0
 cd /var/www/html
@@ -13,17 +13,13 @@ if [ ! -f "$DIR/secretos-docker.env" ]; then
     umask 077
     {
         echo "APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')"
-        echo "REVERB_APP_SECRET=$(azar 24)"
         echo "CONFIG_EXPORT_KEY=$(azar 32)"
-        echo "PBX_WEBHOOK_SECRET=$(azar 24)"
-        echo "WHATSAPP_APP_SECRET=$(azar 24)"
-        echo "WHATSAPP_VERIFY_TOKEN=$(azar 24)"
     } > "$DIR/secretos-docker.env"
 fi
 
 umask 077
 cat > "$DIR/docker.env" <<ENV
-APP_NAME="OBMAX Sistema de Gestión"
+APP_NAME="ERP financiero Grupo Phoenix"
 APP_ENV=production
 APP_DEBUG=false
 APP_TIMEZONE=America/Santiago
@@ -52,19 +48,9 @@ REDIS_CLIENT=phpredis
 REDIS_HOST=redis
 REDIS_PORT=6379
 MAIL_MAILER=log
-MAIL_FROM_ADDRESS="no-responder@obramax.cl"
-MAIL_FROM_NAME="OBMAX Sistema de Gestión"
-BROADCAST_CONNECTION=reverb
-REVERB_APP_ID=erp-local
-REVERB_APP_KEY=erp-local
-REVERB_HOST=reverb
-REVERB_PORT=8080
-REVERB_SCHEME=http
-REVERB_PUBLIC_HOST=${REVERB_PUBLIC_HOST:-localhost}
-REVERB_PUBLIC_PORT=${REVERB_PUBLIC_PORT:-8000}
-REVERB_PUBLIC_SCHEME=http
-REVERB_SERVER_HOST=0.0.0.0
-REVERB_SERVER_PORT=8080
+MAIL_FROM_ADDRESS="no-responder@phoenixservice.cl"
+MAIL_FROM_NAME="ERP financiero Grupo Phoenix"
+BROADCAST_CONNECTION=null
 ENV
 cat "$DIR/secretos-docker.env" >> "$DIR/docker.env"
 
@@ -75,8 +61,8 @@ php artisan config:clear >/dev/null
 php artisan migrate --database=pgsql_owner --force
 php artisan db:seed --database=pgsql_owner --force
 
-EMPRESAS=$(php -r '$p = new PDO("pgsql:host=db;dbname=erp", "erp_owner", getenv("ERP_OWNER_PASSWORD")); echo $p->query("select count(*) from empresas")->fetchColumn();')
-if [ "$EMPRESAS" = "0" ]; then
+USUARIOS=$(php -r '$p = new PDO("pgsql:host=db;dbname=erp", "erp_owner", getenv("ERP_OWNER_PASSWORD")); echo $p->query("select count(*) from users")->fetchColumn();')
+if [ "$USUARIOS" = "0" ]; then
     echo "ERP: cargando datos de demostración..."
     php artisan db:seed --database=pgsql_owner --class=DemoSeeder --force
 fi
@@ -85,6 +71,6 @@ php artisan optimize
 
 echo "=================================================================="
 echo " ERP listo en ${APP_URL:-http://localhost:8000}"
-echo " Usuarios demo: admin@obramax.cl y caja@obramax.cl"
-echo " Contraseña: DEMO_PASSWORD de docker-compose.yml (por defecto ObramaxDemo2026)"
+echo " Usuarios demo: admin@erp.test y contador@erp.test"
+echo " Contraseña: DEMO_PASSWORD de docker-compose.yml (por defecto PhoenixDemo2026)"
 echo "=================================================================="

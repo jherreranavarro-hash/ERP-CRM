@@ -16,7 +16,6 @@ aparece como `erp.ejemplo.cl` o `/var/www/erp` es un ejemplo: reemplázalo por l
 | Servidor de aplicación | Ubuntu 24.04, 4 vCPU, 8 GB RAM | nginx + PHP 8.3-FPM, Node 22 solo para compilar |
 | Base de datos | PostgreSQL 16 (administrado o propio) | Discos y respaldos separados del servidor de app |
 | Caché, sesiones y colas | Redis 7 con contraseña | Solo escucha en red privada |
-| Tiempo real | Laravel Reverb (proceso en el mismo servidor) | nginx lo publica en `wss://…/app` |
 | Respaldo externo | Bucket S3 compatible con versionado | Copia de los `pg_dump` y del archivo de retención |
 
 Con más carga: separa la base de datos, sube los workers de cola a un segundo servidor
@@ -95,8 +94,8 @@ Los archivos de ejemplo están en [`deploy/`](../deploy):
 
 | Archivo | Destino | Qué hace |
 |---|---|---|
-| `nginx.conf` | `/etc/nginx/sites-available/erp` | HTTPS, PHP-FPM y proxy de Reverb en `/app` |
-| `supervisor.conf` | `/etc/supervisor/conf.d/erp.conf` | Worker dedicado a DTE, workers generales con prioridad `dte > caja > correo > default > reportes`, y Reverb |
+| `nginx.conf` | `/etc/nginx/sites-available/erp` | HTTPS y PHP-FPM |
+| `supervisor.conf` | `/etc/supervisor/conf.d/erp.conf` | Workers de cola con prioridad `correo > importaciones > default > reportes` |
 | `crontab` | `crontab -u erp deploy/crontab` | Planificador cada minuto, respaldo diario y prueba de restauración mensual |
 | `respaldo.sh` | cron | `pg_dump` comprimido, verificación, cifrado y copia opcional a S3, retención local, registro en el panel |
 | `probar-restauracion.sh` | cron | Restaura el último respaldo en una base temporal, verifica tablas clave y registra el resultado |
@@ -112,9 +111,7 @@ El planificador de Laravel (`schedule:run`) se encarga de:
 
 | Tarea | Frecuencia |
 |---|---|
-| `dte:reintentar` (reenvía al SII lo que quedó con error) | cada 15 min |
-| `integraciones:sincronizar` (Meta Ads, LinkedIn, plantillas de WhatsApp) | 1 h / 5 min / 15 min |
-| `operacion:vigilar` (API anómala, folios, integraciones caídas, respaldos atrasados) | cada hora |
+| `operacion:vigilar` (API anómala, integraciones caídas, respaldos atrasados) | cada hora |
 | `datos:aplicar-retencion` (política de retención por empresa) | diario 02:30 |
 | `usuarios:desactivar-inactivos` | diario 03:00 |
 
@@ -154,43 +151,13 @@ Hay dos lugares, y nunca un tercero:
 | `REDIS_PASSWORD` | `.env` | Administrador de Redis |
 | `MAIL_*` | `.env` | Proveedor de correo transaccional (SMTP) |
 | `CONFIG_EXPORT_KEY` | `.env` | Generar al azar, **distinta** por ambiente |
-| `REVERB_APP_ID/KEY/SECRET` | `.env` | `php artisan reverb:install` |
-| `PBX_WEBHOOK_SECRET` | `.env` | Lo comparten la app y el servicio puente de la central |
-| `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | `.env` | App de Meta (secreto de la app) y un texto al azar que también se pone en Meta |
-| Token de WhatsApp Business, `phone_number_id` | Integraciones → WhatsApp | Meta Business Manager (usuario de sistema) |
-| Token de Meta Ads, ID de cuenta publicitaria | Integraciones → Meta Ads | Meta Business Manager, permiso `ads_read` y `leads_retrieval` |
-| Token de LinkedIn, ID de organización | Integraciones → LinkedIn | Programa de partners de LinkedIn |
-| Credenciales del proveedor DTE, RUT emisor | Integraciones → DTE | Proveedor de facturación electrónica acreditado ante el SII |
-| Usuario de servicio AMI/ARI de la central | Configuración → Telefonía → Proveedores IP | Administrador de la central |
-| Clave del proveedor de IA | Integraciones → IA | Proveedor elegido (con acuerdo de retención de datos) |
-| Clave del proveedor de mapas | Integraciones → Mapas | Proveedor elegido |
 | `AWS_*`, `ARCHIVO_BUCKET` | `.env` | Solo si el archivo de retención va a S3 |
 
-### Integraciones reales
+### Documentos del SII
 
-Cada integración está detrás de una interfaz con una implementación simulada que tiene el mismo
-contrato (las pruebas corren contra ella). Para conectar un proveedor real:
-
-1. Implementa la interfaz en una clase nueva, por ejemplo
-   `App\Modules\Integraciones\Whatsapp\WhatsappCloud implements Whatsapp`, leyendo URL, token y
-   reintentos desde la ficha `Integracion` (nunca desde el `.env`).
-2. Pon el nombre de la clase en la variable correspondiente del `.env`
-   (`INTEGRACION_WHATSAPP=App\Modules\Integraciones\Whatsapp\WhatsappCloud`) y despliega.
-3. Completa la ficha en **Configuración → Integraciones**, en ambiente **certificación** primero,
-   y usa **Probar**. Cuando responda, cambia a **producción**.
-
-| Interfaz | Variable | Webhook a registrar en el proveedor |
-|---|---|---|
-| `Facturacion\Sii\ProveedorDTE` | `INTEGRACION_DTE` | — (la app consulta el estado y reintenta) |
-| `ContactCenter\Telefonia\Pbx` | `INTEGRACION_PBX` | `POST https://erp.ejemplo.cl/api/pbx/eventos` firmado con HMAC |
-| `Integraciones\Whatsapp\Whatsapp` | `INTEGRACION_WHATSAPP` | `https://erp.ejemplo.cl/api/whatsapp/webhook` |
-| `Integraciones\MetaAds\MetaAds` | `INTEGRACION_META_ADS` | — (sincronización cada hora) |
-| `Integraciones\Linkedin\Linkedin` | `INTEGRACION_LINKEDIN` | — (sincronización cada 5 min) |
-| `Integraciones\Ia\AsistenteIa` | `INTEGRACION_IA` | — |
-| `Integraciones\Mapas\Mapas` | `INTEGRACION_MAPAS` | — |
-| `RRHH\Integraciones\FirmaElectronica` | `INTEGRACION_FIRMA` | según proveedor |
-
-`php artisan sistema:verificar-produccion` muestra qué integraciones siguen simuladas.
+En esta versión el Registro de Compras y los XML de DTE se cargan como archivo desde el sistema (fase 2);
+no hay credenciales del SII que configurar. La descarga automática con certificado digital queda
+simulada para conectarla después.
 
 ## 6. Verificación antes de abrir
 
@@ -199,10 +166,9 @@ sudo -u erp php artisan sistema:verificar-produccion
 ```
 
 Revisa: `APP_ENV=production`, debug apagado (además, la app lo fuerza a `false` en producción),
-`APP_KEY`, `https`, cookies seguras y cifradas, cola y caché en Redis, correo real, Reverb,
+`APP_KEY`, `https`, cookies seguras y cifradas, cola y caché en Redis, correo real,
 frontend compilado, que la app **no** use el rol dueño ni uno con `BYPASSRLS`, que toda tabla
-con `empresa_id` tenga RLS, que exista un SuperAdmin con 2FA, que haya respaldos registrados y
-qué integraciones siguen simuladas. Termina con código 1 si hay errores, para cortar un pipeline.
+con `empresa_id` tenga RLS, que exista un SuperAdmin con 2FA y que haya respaldos registrados. Termina con código 1 si hay errores, para cortar un pipeline.
 
 Lista manual complementaria:
 

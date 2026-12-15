@@ -9,14 +9,10 @@ class PerfilesSeeder extends Seeder
 {
     public const PERFILES = [
         'superadmin' => ['SuperAdmin', 'Administración total del sistema'],
-        'gerencia' => ['Gerencia', 'Aprobaciones, metas y reportes'],
-        'finanzas' => ['Finanzas', 'Tesorería, contabilidad y libros tributarios'],
-        'rrhh' => ['RRHH', 'Gestión de personas y remuneraciones'],
-        'caja' => ['Caja', 'Punto de venta, cobro y cierres'],
-        'ventas' => ['Ventas', 'Ejecutivos comerciales: cotizaciones y órdenes'],
-        'contact_center' => ['Contact Center', 'Agentes y supervisores de telefonía'],
-        'bodega' => ['Bodega', 'Inventario, recepción y despachos'],
-        'compras' => ['Compras', 'Abastecimiento y proveedores'],
+        'gerencia' => ['Gerencia', 'Aprobaciones y reportes de todas las unidades'],
+        'finanzas' => ['Finanzas', 'Contabilidad, imputaciones y libros tributarios'],
+        'tesoreria' => ['Tesorería', 'Vencimientos, pagos y conciliación bancaria'],
+        'aprobador' => ['Aprobador de unidad', 'Aprueba las imputaciones de su unidad de negocio'],
         'auditor' => ['Auditor', 'Solo lectura de trazabilidad y reportes'],
         'legal' => ['Legal', 'Retención de datos y cumplimiento'],
     ];

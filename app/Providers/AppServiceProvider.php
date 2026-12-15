@@ -5,7 +5,6 @@ namespace App\Providers;
 use App\Models\User;
 use App\Modules\Auth\Captcha\CaptchaAritmetico;
 use App\Modules\Auth\Captcha\VerificadorCaptcha;
-use App\Modules\Facturacion\Sii\ProveedorDTE;
 use App\Modules\Auth\EventosAutenticacion;
 use App\Modules\Core\Auditoria\Auditoria;
 use App\Modules\Core\Models\TokenAcceso;
@@ -31,20 +30,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Parametros::class);
         $this->app->singleton(Auditoria::class);
         $this->app->bind(VerificadorCaptcha::class, CaptchaAritmetico::class);
-        // Integraciones externas: la clase de cada adaptador sale de config/integraciones.php
-        // (simulada por defecto; la real se elige por variable de entorno, sin tocar código).
-        $a = fn (string $k) => config("integraciones.adaptadores.{$k}");
-        $this->app->bind(ProveedorDTE::class, $a('dte'));
-        $this->app->bind(\App\Modules\RRHH\Integraciones\FirmaElectronica::class, $a('firma'));
-        $this->app->singleton(\App\Modules\ContactCenter\Telefonia\Pbx::class, $a('pbx'));
-        $this->app->singleton(\App\Modules\Integraciones\Mapas\Mapas::class, $a('mapas'));
-        $this->app->singleton(\App\Modules\Integraciones\Whatsapp\Whatsapp::class, $a('whatsapp'));
-        $this->app->singleton(\App\Modules\Integraciones\MetaAds\MetaAds::class, $a('meta_ads'));
-        $this->app->singleton(\App\Modules\Integraciones\Linkedin\Linkedin::class, $a('linkedin'));
-        $this->app->singleton(\App\Modules\Integraciones\Ia\AsistenteIa::class, $a('ia'));
-        $this->app->bind(\App\Modules\RRHH\Integraciones\RelojControl::class, \App\Modules\RRHH\Integraciones\RelojCsv::class);
-        // Transportistas externos: por ahora solo el simulado (integraciones reales en fase 4).
-        $this->app->singleton(\App\Modules\Inventario\Transporte\Transportistas::class, fn () => new \App\Modules\Inventario\Transporte\Transportistas([new \App\Modules\Inventario\Transporte\TransportistaSimulado]));
+        // SII: simulado hasta que se habilite el certificado digital de cada empresa.
+        $this->app->bind(\App\Modules\Documentos\Sii\ClienteSii::class, \App\Modules\Documentos\Sii\SiiSimulado::class);
     }
 
     public function boot(): void
@@ -62,15 +49,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(fn (User $user, string $ability) => str_contains($ability, '.') ? $user->tienePermiso($ability) : null);
 
         Event::subscribe(EventosAutenticacion::class);
-        // Eventos de dominio entre módulos (síncronos, dentro de la transacción que los origina).
-        Event::listen(\App\Modules\Facturacion\Eventos\DocumentoEmitido::class, \App\Modules\Inventario\Escuchas\MoverStockAlEmitir::class);
-        Event::listen(\App\Modules\Facturacion\Eventos\DocumentoEmitido::class, \App\Modules\Finanzas\Escuchas\ContabilizarDocumento::class);
-        Event::listen(\App\Modules\Facturacion\Eventos\DocumentoEmitido::class, \App\Modules\RRHH\Escuchas\RegistrarComision::class);
-        // Los dashboards se cachean; estos hechos los dejan obsoletos.
-        Event::listen(\App\Modules\Facturacion\Eventos\DocumentoEmitido::class, fn () => app(\App\Modules\Dashboard\Tablero::class)->invalidar());
-        foreach ([\App\Modules\Ventas\Models\Cotizacion::class, \App\Modules\Finanzas\Models\Asiento::class, \App\Modules\Facturacion\Models\Pago::class] as $modelo) {
-            $modelo::saved(fn () => app(\App\Modules\Dashboard\Tablero::class)->invalidar());
-        }
 
         RateLimiter::for('api-token', function (Request $request) {
             $token = $request->user()?->currentAccessToken();

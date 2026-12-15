@@ -32,7 +32,7 @@ class LoginTest extends TestCase
 
     public function test_credenciales_correctas_inician_sesion(): void
     {
-        $u = $this->usuario($this->empresa(), 'Ejecutiva comercial', con2fa: false);
+        $u = $this->usuario($this->empresa(), 'Auditor', con2fa: false);
 
         $this->post('/login', ['email' => $u->email, 'password' => 'password'])->assertRedirect('/');
         $this->assertAuthenticatedAs($u);
@@ -40,7 +40,7 @@ class LoginTest extends TestCase
 
     public function test_usuario_desactivado_no_entra(): void
     {
-        $u = $this->usuario($this->empresa(), 'Ejecutiva comercial', con2fa: false);
+        $u = $this->usuario($this->empresa(), 'Auditor', con2fa: false);
         $u->forceFill(['activo' => false])->save();
 
         $this->post('/login', ['email' => $u->email, 'password' => 'password'])->assertSessionHasErrors('email');
@@ -50,7 +50,7 @@ class LoginTest extends TestCase
     public function test_bloqueo_progresivo_tras_cinco_fallos(): void
     {
         $this->sinCaptcha();
-        $u = $this->usuario($this->empresa(), 'Ejecutiva comercial', con2fa: false);
+        $u = $this->usuario($this->empresa(), 'Auditor', con2fa: false);
 
         for ($i = 0; $i < 5; $i++) {
             $this->post('/login', ['email' => $u->email, 'password' => 'incorrecta']);
@@ -69,7 +69,7 @@ class LoginTest extends TestCase
 
     public function test_captcha_obligatorio_desde_el_tercer_intento(): void
     {
-        $u = $this->usuario($this->empresa(), 'Ejecutiva comercial', con2fa: false);
+        $u = $this->usuario($this->empresa(), 'Auditor', con2fa: false);
 
         $this->post('/login', ['email' => $u->email, 'password' => 'mala']);
         $this->post('/login', ['email' => $u->email, 'password' => 'mala']);

@@ -11,7 +11,7 @@ defineProps<{ titulo: string; bajada?: string }>();
             <div class="mt-10 lg:mt-0">
                 <div class="border-l border-carbon-3 pl-6">
                     <p class="titulo-ancho text-[24px] font-extrabold leading-tight sm:text-[30px]">Sistema de gestión</p>
-                    <p class="mt-1.5 text-[18px] text-linea-fuerte">Control y facturación · Obramax SpA</p>
+                    <p class="mt-1.5 text-[18px] text-linea-fuerte">ERP financiero · Grupo Phoenix</p>
                 </div>
                 <p class="mt-8 hidden max-w-[420px] text-[17px] leading-relaxed text-linea-fuerte lg:block">
                     Hecho para el mesón y la bodega: claro de día, números grandes, un botón por cada tarea diaria.

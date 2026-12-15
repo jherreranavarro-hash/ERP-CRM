@@ -138,6 +138,28 @@ class Parametros
         });
     }
 
+    /**
+     * Fija un parámetro de la empresa activa como resultado de un proceso que ya tiene
+     * su propio control de cuatro ojos (p. ej. el cierre mensual fija contabilidad.cierre_hasta).
+     */
+    public function fijarPorProceso(string $clave, mixed $valor, string $motivo, User $user): ParametroCambio
+    {
+        $valor = $this->normalizar(Catalogo::definicion($clave), $valor);
+        [$empresaId] = $this->ids('empresa', null);
+
+        return DB::transaction(function () use ($clave, $valor, $motivo, $user, $empresaId) {
+            $antes = $this->valorEnAlcanceIds($clave, $empresaId, null);
+            $cambio = ParametroCambio::create([
+                'clave' => $clave, 'empresa_id' => $empresaId, 'local_id' => null, 'valor' => $valor, 'vigente_desde' => now(),
+                'estado' => 'aprobado', 'motivo' => $motivo, 'propuesto_por' => $user->id, 'resuelto_por' => $user->id, 'resuelto_at' => now(), 'auto_aprobado' => true,
+            ]);
+            $this->auditoria->registrar('parametro.cambiar_por_proceso', $cambio, ['valor' => $antes], ['clave' => $clave, 'valor' => $valor], $motivo, $empresaId);
+            $this->invalidar();
+
+            return $cambio;
+        });
+    }
+
     public function aprobar(ParametroCambio $cambio, User $user, ?string $comentario = null): ParametroCambio
     {
         $this->exigirPropuesto($cambio);

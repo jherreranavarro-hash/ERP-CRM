@@ -5,9 +5,10 @@ import Chip from '@/Components/Chip.vue';
 defineProps<{ modulo: string; submodulo: string; fase: number }>();
 
 const fases: Record<number, string> = {
-    2: 'Facturación electrónica: documentos, folios, cotizaciones, caja, clientes y productos.',
-    3: 'Módulos ERP: finanzas, RRHH, compras, inventario y ventas.',
-    4: 'Contact center e integraciones: telefonía, WhatsApp, Meta, LinkedIn y mapas.',
+    2: 'Documentos e imputación: carga del RCV y de XML, bandeja por imputar, reparto por centros de costo, aprobación y asiento automático.',
+    3: 'Acreedores: préstamos, leasing y cuotas, boletas de honorarios con retención, impuestos y cotizaciones por pagar.',
+    4: 'Tesorería: vencimientos, nóminas de pago, pagos parciales y anticipos, conciliación bancaria.',
+    5: 'Cierre y reportes: cierre mensual, resultado por unidad y centro de costo, presupuesto contra real y cuadratura con el RCV.',
 };
 </script>
 

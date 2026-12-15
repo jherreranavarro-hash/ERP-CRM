@@ -30,9 +30,6 @@ class Alertas
         'respaldo_vencido' => 'Respaldo atrasado',
         'restauracion_fallida' => 'Prueba de restauración fallida',
         'restauracion_vencida' => 'Prueba de restauración atrasada',
-        'folios_por_agotarse' => 'Folios por agotarse',
-        'dte_rechazado' => 'DTE rechazado',
-        'diferencia_caja' => 'Diferencia de caja',
         'integracion_caida' => 'Integración caída',
     ];
 

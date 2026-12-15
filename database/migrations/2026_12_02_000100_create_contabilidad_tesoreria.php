@@ -7,10 +7,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Fase 3d: finanzas. Plan de cuentas y centros de costo, asientos de partida
+ * Contabilidad base. Cada empresa (RUT) tiene unidades de negocio, y cada centro
+ * de costo pertenece a una sola unidad. Plan de cuentas, asientos de partida
  * doble (la base de datos exige que cuadren y los hace inmutables: se corrigen
- * con un reverso), cuentas bancarias con cartolas importadas y conciliación,
- * y boletas de honorarios recibidas (libro de honorarios).
+ * con un reverso) y cuentas bancarias.
  */
 return new class extends Migration
 {
@@ -22,18 +22,33 @@ return new class extends Migration
             $table->string('codigo', 20);
             $table->string('nombre', 100);
             $table->string('tipo', 12);                       // activo, pasivo, patrimonio, ingreso, gasto
-            $table->string('clave', 30)->nullable();          // uso en asientos automáticos (caja, banco, clientes...)
+            $table->string('clave', 30)->nullable();          // uso en asientos automáticos (banco, proveedores, IVA crédito...)
+            $table->boolean('exige_centro_costo')->default(false);   // gastos: toda línea lleva centro de costo
             $table->boolean('activa')->default(true);
             $table->timestamps();
             $table->unique(['empresa_id', 'codigo']);
         });
 
+        Schema::create('unidades_negocio', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('empresa_id')->constrained('empresas');
+            $table->string('codigo', 10);                     // prefijo de sus centros de costo (SRV, SAL, PYS, PHG)
+            $table->string('nombre', 100);
+            $table->boolean('activa')->default(true);
+            $table->timestamps();
+            $table->unique(['empresa_id', 'codigo']);
+            $table->unique(['empresa_id', 'id']);             // destino de la FK compuesta de centros_costo
+        });
+
         Schema::create('centros_costo', function (Blueprint $table) {
             $table->id();
             $table->foreignId('empresa_id')->constrained('empresas');
+            $table->unsignedBigInteger('unidad_negocio_id');
             $table->string('codigo', 20);
             $table->string('nombre', 100);
-            $table->foreignId('local_id')->nullable()->constrained('locales');
+            $table->string('responsable', 100)->nullable();
+            // La unidad debe ser de la misma empresa que el centro.
+            $table->foreign(['empresa_id', 'unidad_negocio_id'])->references(['empresa_id', 'id'])->on('unidades_negocio');
             $table->boolean('activo')->default(true);
             $table->timestamps();
             $table->unique(['empresa_id', 'codigo']);
@@ -80,63 +95,12 @@ return new class extends Migration
             $table->unique(['empresa_id', 'banco', 'numero']);
         });
 
-        Schema::create('cartolas', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('empresa_id')->constrained('empresas');
-            $table->foreignId('cuenta_bancaria_id')->constrained('cuentas_bancarias');
-            $table->string('archivo', 150);
-            $table->date('desde')->nullable();
-            $table->date('hasta')->nullable();
-            $table->unsignedInteger('movimientos')->default(0);
-            $table->unsignedInteger('duplicados')->default(0);
-            $table->unsignedInteger('conciliados')->default(0);
-            $table->foreignId('importado_por')->constrained('users');
-            $table->timestampsTz();
-        });
-
-        Schema::create('movimientos_bancarios', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('empresa_id')->constrained('empresas');
-            $table->foreignId('cuenta_bancaria_id')->constrained('cuentas_bancarias');
-            $table->foreignId('cartola_id')->constrained('cartolas');
-            $table->date('fecha');
-            $table->string('glosa', 200);
-            $table->string('documento', 40)->nullable();
-            $table->bigInteger('monto');                      // abono positivo, cargo negativo
-            $table->string('huella', 64);                     // evita importar dos veces el mismo movimiento
-            $table->string('estado', 12)->default('pendiente');   // pendiente, conciliado, ignorado
-            $table->foreignId('pago_id')->nullable()->constrained('pagos');
-            $table->foreignId('pago_proveedor_id')->nullable()->constrained('pagos_proveedor');
-            $table->foreignId('asiento_id')->nullable()->constrained('asientos');
-            $table->string('forma', 12)->nullable();          // automatica, manual
-            $table->foreignId('conciliado_por')->nullable()->constrained('users');
-            $table->timestampTz('conciliado_at')->nullable();
-            $table->timestampsTz();
-            $table->unique(['empresa_id', 'cuenta_bancaria_id', 'huella']);
-            $table->index(['empresa_id', 'estado']);
-        });
-
-        Schema::create('honorarios', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('empresa_id')->constrained('empresas');
-            $table->string('rut', 12);
-            $table->string('nombre', 100);
-            $table->unsignedBigInteger('folio');
-            $table->date('fecha');
-            $table->string('descripcion', 200);
-            $table->bigInteger('bruto');
-            $table->decimal('tasa_retencion', 5, 2);
-            $table->bigInteger('retencion');
-            $table->bigInteger('liquido');
-            $table->string('estado', 10)->default('por_pagar');   // por_pagar, pagada, anulada
-            $table->date('fecha_pago')->nullable();
-            $table->foreignId('centro_costo_id')->nullable()->constrained('centros_costo');
-            $table->foreignId('registrado_por')->constrained('users');
-            $table->timestampsTz();
-            $table->unique(['empresa_id', 'rut', 'folio']);
-        });
-
         DB::unprepared(<<<'SQL'
+            CREATE OR REPLACE FUNCTION solo_insercion() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION '% es de solo inserción', TG_TABLE_NAME;
+            END $$;
+
             ALTER TABLE cuentas_contables
                 ADD CONSTRAINT cc_tipo CHECK (tipo IN ('activo', 'pasivo', 'patrimonio', 'ingreso', 'gasto'));
             CREATE UNIQUE INDEX cuentas_contables_clave ON cuentas_contables (empresa_id, clave) WHERE clave IS NOT NULL;
@@ -175,31 +139,18 @@ return new class extends Migration
             CREATE TRIGGER asientos_inmutables BEFORE UPDATE OR DELETE ON asientos FOR EACH ROW EXECUTE FUNCTION solo_insercion();
             CREATE TRIGGER asiento_lineas_inmutables BEFORE UPDATE OR DELETE ON asiento_lineas FOR EACH ROW EXECUTE FUNCTION solo_insercion();
 
-            ALTER TABLE movimientos_bancarios
-                ADD CONSTRAINT mb_estado CHECK (estado IN ('pendiente', 'conciliado', 'ignorado')),
-                ADD CONSTRAINT mb_monto CHECK (monto <> 0),
-                ADD CONSTRAINT mb_conciliado CHECK (estado <> 'conciliado' OR num_nonnulls(pago_id, pago_proveedor_id, asiento_id) = 1),
-                ADD CONSTRAINT mb_sentido CHECK ((pago_id IS NULL OR monto > 0) AND (pago_proveedor_id IS NULL OR monto < 0));
-            -- Un pago se concilia con un solo movimiento del banco.
-            CREATE UNIQUE INDEX mb_pago ON movimientos_bancarios (pago_id) WHERE pago_id IS NOT NULL;
-            CREATE UNIQUE INDEX mb_pago_proveedor ON movimientos_bancarios (pago_proveedor_id) WHERE pago_proveedor_id IS NOT NULL;
-
-            ALTER TABLE honorarios
-                ADD CONSTRAINT honorarios_montos CHECK (bruto > 0 AND retencion >= 0 AND liquido = bruto - retencion),
-                ADD CONSTRAINT honorarios_estado CHECK (estado IN ('por_pagar', 'pagada', 'anulada')),
-                ADD CONSTRAINT honorarios_pago CHECK ((estado = 'pagada') = (fecha_pago IS NOT NULL));
         SQL);
 
-        foreach (['cuentas_contables', 'centros_costo', 'asientos', 'asiento_lineas', 'cuentas_bancarias', 'cartolas', 'movimientos_bancarios', 'honorarios'] as $t) {
+        foreach (['unidades_negocio', 'cuentas_contables', 'centros_costo', 'asientos', 'asiento_lineas', 'cuentas_bancarias'] as $t) {
             Rls::habilitar($t);
         }
     }
 
     public function down(): void
     {
-        foreach (['honorarios', 'movimientos_bancarios', 'cartolas', 'cuentas_bancarias', 'asiento_lineas', 'asientos', 'centros_costo', 'cuentas_contables'] as $t) {
+        foreach (['cuentas_bancarias', 'asiento_lineas', 'asientos', 'centros_costo', 'cuentas_contables', 'unidades_negocio'] as $t) {
             Schema::dropIfExists($t);
         }
-        DB::unprepared('DROP FUNCTION IF EXISTS asiento_cuadra();');
+        DB::unprepared('DROP FUNCTION IF EXISTS asiento_cuadra(); DROP FUNCTION IF EXISTS solo_insercion();');
     }
 };

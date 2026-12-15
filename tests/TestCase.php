@@ -51,7 +51,7 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** Usuario activo con 2FA confirmado y una membresía con el rol dado. */
-    protected function usuario(?Empresa $empresa = null, string $rol = 'Cajera', bool $superadmin = false, bool $con2fa = true): User
+    protected function usuario(?Empresa $empresa = null, string $rol = 'Aprobador de unidad', bool $superadmin = false, bool $con2fa = true): User
     {
         $u = User::factory()->create();
         $u->forceFill(['es_superadmin' => $superadmin])->save();

@@ -8,7 +8,7 @@ import Chip from '@/Components/Chip.vue';
 import { fechaHora, numero } from '@/lib/formato';
 
 const props = defineProps<{
-    resumen: { locales: number; usuarios: number; por_aprobar: number | null };
+    resumen: { centros: number; usuarios: number; por_aprobar: number | null };
     actividad: { id: number; accion: string; usuario: string | null; fecha: string }[];
 }>();
 
@@ -46,15 +46,11 @@ const nombresAccion: Record<string, string> = {
         <section class="tarjeta p-6 xl:col-span-7">
             <h2 class="titulo-ancho mb-4 text-[18px] font-bold">Resumen</h2>
             <div class="grid gap-3 sm:grid-cols-3">
-                <Kpi etiqueta="Locales activos" :valor="numero(resumen.locales)" />
+                <Kpi etiqueta="Centros de costo activos" :valor="numero(resumen.centros)" />
                 <Kpi etiqueta="Usuarios en la empresa" :valor="numero(resumen.usuarios)" />
                 <Kpi v-if="resumen.por_aprobar !== null" etiqueta="Cambios por aprobar" :valor="numero(resumen.por_aprobar)" :tono="resumen.por_aprobar ? 'naranja' : 'normal'">
                     <Link v-if="resumen.por_aprobar" href="/configuracion/parametros">Revisar</Link>
                 </Kpi>
-            </div>
-            <div class="mt-6 rounded-boton border border-dashed border-linea-fuerte p-4 text-[15px] text-grafito">
-                La venta del día, el margen y la conversión están en el <Link href="/dashboard">Dashboard CRM</Link>.
-                Tu perfil tiene acceso a {{ accesos.length }} de {{ totalSub }} pantallas.
             </div>
         </section>
 
