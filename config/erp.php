@@ -41,7 +41,7 @@ return [
             'nombre' => 'Documentos',
             'icono' => 'documento',
             'submodulos' => [
-                'registro-de-compras' => ['nombre' => 'Carga RCV y XML', 'acciones' => ['ver', 'importar', 'exportar'], 'fase' => 2, 'ruta' => null],
+                'registro-de-compras' => ['nombre' => 'Registro de compras', 'acciones' => ['ver', 'importar', 'exportar'], 'fase' => 2, 'ruta' => 'documentos.registro'],
                 'por-imputar' => ['nombre' => 'Bandeja por imputar', 'acciones' => [...$crud, 'aprobar'], 'fase' => 2, 'ruta' => null],
                 'reclamos-sii' => ['nombre' => 'Aceptar o reclamar', 'acciones' => ['ver', 'editar'], 'fase' => 2, 'ruta' => null],
                 'libro-de-compras' => ['nombre' => 'Libro de Compras', 'acciones' => ['ver', 'exportar'], 'fase' => 2, 'ruta' => null],

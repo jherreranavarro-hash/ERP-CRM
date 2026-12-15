@@ -209,3 +209,45 @@ Artisan::command('sistema:instalar {--rut=} {--razon-social=} {--nombre-fantasia
 
     return 0;
 })->purpose('Crea la primera empresa y el primer SuperAdmin en una instalación nueva');
+
+/*
+ * Carga la planilla histórica de pago a proveedores (.xlsx) en el registro de
+ * compras de una empresa: crea los proveedores que falten y deja cada documento
+ * con su estado de pago y su imputación sugerida. Idempotente.
+ * Ej.: php artisan documentos:importar-planilla "Pago Proveedores.xlsx" --empresa=76325242-6
+ */
+Artisan::command('documentos:importar-planilla {archivo} {--empresa= : RUT de la empresa receptora} {--centro= : Código del centro de costo por defecto} {--simular : Muestra el resultado sin guardar}', function (App\Modules\Documentos\ImportadorPlanillaPagos $importador, Tenancy $tenancy) {
+    $rut = App\Support\Rut::normalizar((string) $this->option('empresa'));
+    $empresa = $rut ? Empresa::where('rut', $rut)->first() : null;
+    if (! $empresa) {
+        $this->error('Indica la empresa con --empresa=RUT (por ejemplo 76325242-6).');
+
+        return 1;
+    }
+    if (! is_file($archivo = $this->argument('archivo'))) {
+        $this->error("No existe el archivo {$archivo}.");
+
+        return 1;
+    }
+
+    $r = $tenancy->como($empresa, function () use ($importador, $archivo) {
+        $centro = $this->option('centro')
+            ? (App\Modules\Finanzas\Models\CentroCosto::where('codigo', strtoupper($this->option('centro')))->value('id') ?? throw new RuntimeException('No existe el centro '.$this->option('centro')))
+            : null;
+
+        return $importador->importar($archivo, $centro, (bool) $this->option('simular'));
+    });
+
+    $this->info(($this->option('simular') ? '[Simulación] ' : '')."{$empresa->razon_social}: {$r['filas']} filas leídas.");
+    $this->table(['Resultado', 'Cantidad'], [
+        ['Documentos nuevos', $r['documentos_nuevos']],
+        ['Documentos actualizados', $r['documentos_actualizados']],
+        ['Sin cambios', $r['sin_cambios']],
+        ['Proveedores nuevos', $r['proveedores_nuevos']],
+        ['Filas omitidas', count($r['omitidas'])],
+    ]);
+    $this->table(['Estado de pago', 'Documentos'], collect($r['por_estado'])->map(fn ($n, $e) => [App\Modules\Documentos\Models\DocumentoCompra::ESTADOS[$e], $n])->values()->all());
+    foreach ($r['omitidas'] as $o) {
+        $this->warn($o);
+    }
+})->purpose('Importa la planilla de pago a proveedores (.xlsx) al registro de compras');

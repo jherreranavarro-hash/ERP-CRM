@@ -17,6 +17,7 @@ use App\Http\Controllers\InvitacionController;
 use App\Http\Controllers\PendienteController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\Configuracion\TercerosController;
+use App\Http\Controllers\Documentos\RegistroComprasController;
 use Illuminate\Support\Facades\Route;
 
 // Alta de usuarios: solo por invitación (no hay /register).
@@ -103,6 +104,12 @@ Route::middleware('auth')->group(function () {
 
     // Búsquedas para formularios
     Route::get('buscar/terceros', [TercerosController::class, 'buscar'])->middleware('permiso:configuracion.proveedores.ver')->name('buscar.terceros');
+
+    // Documentos: registro de compras (planilla de pagos; luego RCV y XML del SII)
+    Route::prefix('documentos')->name('documentos.')->group(function () {
+        Route::get('registro-de-compras', [RegistroComprasController::class, 'index'])->middleware('permiso:documentos.registro-de-compras.ver')->name('registro');
+        Route::post('registro-de-compras/importar', [RegistroComprasController::class, 'importar'])->middleware(['permiso:documentos.registro-de-compras.importar', 'throttle:10,1'])->name('registro.importar');
+    });
 
     // Contabilidad: unidades de negocio, centros de costo, plan de cuentas, asientos y balances
     Route::prefix('finanzas')->name('finanzas.')->group(function () {

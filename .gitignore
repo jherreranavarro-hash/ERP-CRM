@@ -21,3 +21,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Planillas con datos reales de proveedores
+*.xlsx

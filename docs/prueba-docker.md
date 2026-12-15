@@ -51,6 +51,24 @@ Para probar con más personas, invítalas desde **Configuración → Usuarios**.
 | Actualizar a una versión nueva del código | bajar el código nuevo y `docker compose up -d --build` |
 | Borrar todo y partir de cero | `docker compose down -v` y luego `docker compose up -d --build` |
 
+## 6. Cargar la planilla de pago a proveedores
+
+Ingresa con una empresa activa (por ejemplo Phoenix Service) y ve a **Documentos → Registro de compras → Cargar planilla**. Sube el .xlsx con una fila por documento (columnas Emisor, Razón Social, Documento, Folio, Fecha, Monto, Estado, y las opcionales PENDIENTE, OFicinA, Tipo Servicio, N° Observaciones y DATO2). El sistema:
+
+- crea los proveedores que no existan y les deja como cuenta por defecto la más usada en sus documentos;
+- deja cada documento con su estado de pago: *Pagado* (PAGADO, Banco, Comisiones, Autopista, Tarjeta), *En nómina* ("En Proceso de Pago", con el número de nómina de la primera columna), *Neteado*, *Nulo* (NULA en cualquier columna), *Por revisar* (Grúas e Incautaciones) o *Pendiente*;
+- sugiere la cuenta de gasto según la categoría (DATO2 o Estado) y el centro general de la empresa.
+
+Cargar la misma planilla otra vez actualiza los estados sin duplicar. También se puede cargar por consola:
+
+```bash
+docker compose cp "Pago Proveedores_Phoenix.xlsx" app:/tmp/planilla.xlsx
+docker compose exec app php artisan documentos:importar-planilla /tmp/planilla.xlsx --empresa=76325242-6 --simular
+docker compose exec app php artisan documentos:importar-planilla /tmp/planilla.xlsx --empresa=76325242-6
+```
+
+La planilla tiene datos reales: no la subas al repositorio.
+
 ## Qué corre adentro
 
 `app` (la aplicación web), `db` (PostgreSQL 16 con seguridad por empresa), `redis` (sesiones, caché y colas), `cola` (tareas en segundo plano: correos, importaciones, reportes) y `programador` (tareas programadas).
