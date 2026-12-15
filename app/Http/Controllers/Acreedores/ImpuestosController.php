@@ -33,6 +33,7 @@ class ImpuestosController extends Controller
             'vencimiento_f29' => $impuestos->vencimientoSugerido('f29', $periodo),
             'vencimiento_cotizaciones' => $impuestos->vencimientoSugerido('cotizaciones', $periodo),
             'tipos' => ObligacionFiscal::TIPOS,
+            'cuentasBancarias' => \App\Modules\Finanzas\Models\CuentaBancaria::where('activa', true)->orderBy('banco')->get(['id', 'banco', 'numero', 'nombre']),
         ]);
     }
 
@@ -68,8 +69,8 @@ class ImpuestosController extends Controller
 
     public function pagar(Request $request, ObligacionFiscal $obligacion, Impuestos $impuestos)
     {
-        $d = $request->validate(['fecha' => ['required', 'date', 'before_or_equal:today']]);
-        $impuestos->pagar($obligacion, $d['fecha'], $request->user());
+        $d = $request->validate(['fecha' => ['required', 'date', 'before_or_equal:today'], 'cuenta_bancaria_id' => ['nullable', 'integer']]);
+        $impuestos->pagar($obligacion, $d['fecha'], $request->user(), $d['cuenta_bancaria_id'] ?? null);
 
         return back()->with('exito', 'Marcado como pagado.');
     }

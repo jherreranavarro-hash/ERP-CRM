@@ -3,6 +3,8 @@
 use App\Http\Controllers\Finanzas\AsientosController;
 use App\Http\Controllers\Finanzas\BalancesController;
 use App\Http\Controllers\Finanzas\CentrosCostoController;
+use App\Http\Controllers\Finanzas\CierreController;
+use App\Http\Controllers\Reportes\ReportesController;
 use App\Http\Controllers\Configuracion\AuditoriaController;
 use App\Http\Controllers\Configuracion\EmpresasController;
 use App\Http\Controllers\Configuracion\LocalesController;
@@ -201,5 +203,19 @@ Route::middleware('auth')->group(function () {
         Route::put('plan-de-cuentas/{cuenta}', [AsientosController::class, 'guardarCuenta'])->middleware('permiso:finanzas.plan-de-cuentas.editar')->name('plan.update');
 
         Route::get('balances', [BalancesController::class, 'index'])->middleware('permiso:finanzas.balances-y-reportes.ver')->name('balances');
+        Route::get('cierre-mensual', [CierreController::class, 'index'])->middleware('permiso:finanzas.cierre-mensual.ver')->name('cierre');
+        Route::post('cierre-mensual/centralizar', [CierreController::class, 'centralizar'])->middleware('permiso:finanzas.cierre-mensual.editar')->name('cierre.centralizar');
+        Route::post('cierre-mensual/cerrar', [CierreController::class, 'cerrar'])->middleware('permiso:finanzas.cierre-mensual.aprobar')->name('cierre.cerrar');
+        Route::post('cierre-mensual/reabrir', [CierreController::class, 'reabrir'])->middleware('permiso:finanzas.cierre-mensual.aprobar')->name('cierre.reabrir');
+    });
+
+    // Reportes de gestión
+    Route::prefix('reportes')->name('reportes.')->group(function () {
+        Route::get('resultado-por-unidad', [ReportesController::class, 'resultado'])->middleware('permiso:reportes.resultado-por-unidad.ver')->name('resultado');
+        Route::get('presupuesto', [ReportesController::class, 'presupuesto'])->middleware('permiso:reportes.presupuesto.ver')->name('presupuesto');
+        Route::post('presupuesto', [ReportesController::class, 'guardarPresupuesto'])->middleware('permiso:reportes.presupuesto.editar')->name('presupuesto.store');
+        Route::delete('presupuesto/{presupuesto}', [ReportesController::class, 'eliminarPresupuesto'])->middleware('permiso:reportes.presupuesto.eliminar')->name('presupuesto.destroy');
+        Route::get('antiguedad-de-deuda', [ReportesController::class, 'antiguedad'])->middleware('permiso:reportes.antiguedad-de-deuda.ver')->name('antiguedad');
+        Route::get('cuadratura-rcv', [ReportesController::class, 'cuadratura'])->middleware('permiso:reportes.cuadratura-rcv.ver')->name('cuadratura');
     });
 });

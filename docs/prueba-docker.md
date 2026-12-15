@@ -94,6 +94,14 @@ Los documentos de la planilla no traen neto ni IVA: mientras no se cargue el RCV
 - **Nóminas de pago:** elige documentos en Vencimientos → *Armar nómina*. Las notas de crédito se descuentan del mismo proveedor. Hasta el monto de *Aprobaciones → Pago a proveedor sin segunda aprobación* (5.000.000) puede aprobarla quien la armó; sobre ese monto, otra persona. Aprobada, descarga el *Archivo para el banco* (CSV, un pago por beneficiario) y cuando el banco la ejecute márcala pagada: se registra el asiento y los documentos quedan pagados. Anular una nómina no pagada devuelve sus documentos a pendientes.
 - **Conciliación bancaria:** carga la cartola (CSV o Excel con columnas Fecha, Descripción, N° documento, Cargos y Abonos, o Monto, y Saldo). Recargarla no duplica movimientos. Lo que calza en monto con un único asiento del banco dentro de los días de tolerancia (mantenedor, 3 por defecto) se concilia solo; para el resto se elige el asiento, se registra uno nuevo (comisiones, intereses) o se ignora. Se ve la diferencia entre el saldo de la cartola y el de libros.
 
+## 10. Cierre mensual y reportes
+
+- **Cierre mensual** (Contabilidad → Cierre mensual): elige el mes. Las verificaciones dicen qué bloquea el cierre (documentos del mes sin imputar o por aprobar, boletas por aprobar, mes anterior abierto, impuestos sin centralizar) y qué conviene revisar (cartola sin conciliar, nóminas aprobadas sin pagar, cuotas vencidas, documentos fuera del RCV, F29 distinto de lo centralizado).
+- **Centralizar impuestos:** pasa el IVA crédito y débito del mes, el remanente, la retención de honorarios y el PPM del F29 guardado a *Impuestos por pagar* (o a *IVA remanente* si el crédito supera al débito). Se puede recalcular mientras el mes esté abierto.
+- **Cerrar:** lo hace otra persona (quien centraliza no cierra). Desde ahí no se registran asientos manuales con fecha de ese mes; los automáticos que lleguen tarde (una factura de un mes cerrado) se contabilizan el primer día abierto y la glosa lo dice. Solo se reabre el último mes cerrado, con motivo.
+- **Pago del F29:** en Acreedores → Impuestos, al marcarlo pagado elige la cuenta bancaria y se registra el asiento contra Impuestos por pagar.
+- **Reportes:** resultado por unidad de negocio (y por centro al elegir una unidad), presupuesto contra real (líneas por cuenta y centro, doce meses, con reparto de un monto anual), antigüedad de deuda por tramos a una fecha de corte, y cuadratura del libro de compras con lo contabilizado. Todos se exportan a CSV.
+
 ## Qué corre adentro
 
 `app` (la aplicación web), `db` (PostgreSQL 16 con seguridad por empresa), `redis` (sesiones, caché y colas), `cola` (tareas en segundo plano: correos, importaciones, reportes) y `programador` (tareas programadas).

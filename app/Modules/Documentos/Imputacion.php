@@ -194,7 +194,7 @@ class Imputacion
 
         $tipo = DocumentoCompra::TIPOS[$d->tipo_dte];
         $glosa = "{$tipo} N° {$d->folio} de ".($d->tercero?->razon_social ?? 'proveedor').($d->montosEstimados() ? ' (IVA estimado)' : '');
-        $asiento = $this->contabilidad->registrar(($d->fecha_emision ?? now())->format('Y-m-d'), $glosa, $lineas, $user, 'automatico', [self::ORIGEN, $d->id]);
+        $asiento = $this->contabilidad->registrar(($d->fecha_recepcion ?? $d->fecha_emision ?? now())->format('Y-m-d'), $glosa, $lineas, $user, 'automatico', [self::ORIGEN, $d->id]);
 
         $d->forceFill(['estado_imputacion' => 'aprobado', 'aprobado_por' => $user->id, 'aprobado_at' => now(), 'asiento_id' => $asiento->id])->save();
         $this->auditoria->registrar('documento_compra.contabilizar', $d, null, ['asiento' => $asiento->numero, 'total' => $d->monto_total]);

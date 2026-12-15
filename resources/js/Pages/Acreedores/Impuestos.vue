@@ -24,6 +24,7 @@ const props = defineProps<{
     vencimiento_f29: string;
     vencimiento_cotizaciones: string;
     tipos: Record<string, string>;
+    cuentasBancarias: { id: number; banco: string; numero: string; nombre: string }[];
 }>();
 const puede = usePermisos();
 
@@ -39,7 +40,8 @@ const guardar = () => form.post('/acreedores/impuestos', { preserveScroll: true,
 
 const pagando = ref<Fila | null>(null);
 const fechaPago = ref(hoy);
-const pagar = () => router.post(`/acreedores/impuestos/${pagando.value!.id}/pagar`, { fecha: fechaPago.value }, { preserveScroll: true, onSuccess: () => (pagando.value = null) });
+const cuentaPago = ref<number | null>(props.cuentasBancarias[0]?.id ?? null);
+const pagar = () => router.post(`/acreedores/impuestos/${pagando.value!.id}/pagar`, { fecha: fechaPago.value, cuenta_bancaria_id: pagando.value!.tipo === 'f29' ? cuentaPago.value : null }, { preserveScroll: true, onSuccess: () => (pagando.value = null) });
 const eliminar = (f: Fila) => confirm(`¿Eliminar ${props.tipos[f.tipo]} de ${f.periodo}?`) && router.delete(`/acreedores/impuestos/${f.id}`, { preserveScroll: true });
 </script>
 
@@ -120,8 +122,16 @@ const eliminar = (f: Fila) => confirm(`¿Eliminar ${props.tipos[f.tipo]} de ${f.
     </Modal>
 
     <Modal :abierto="pagando !== null" titulo="Marcar como pagado" @cerrar="pagando = null">
-        <p class="mb-4 text-[15px]">{{ pagando ? tipos[pagando.tipo] : '' }} de {{ pagando?.periodo }} por {{ pesos(pagando?.monto) }}. El asiento del pago se genera en la centralización del cierre mensual.</p>
-        <Campo etiqueta="Fecha de pago" id="fecha-pago-f" obligatorio><input id="fecha-pago-f" v-model="fechaPago" type="date" :max="hoy" class="campo h-11" /></Campo>
+        <p class="mb-4 text-[15px]">{{ pagando ? tipos[pagando.tipo] : '' }} de {{ pagando?.periodo }} por {{ pesos(pagando?.monto) }}.
+            <template v-if="pagando?.tipo === 'f29'">Pagado desde una cuenta bancaria se registra el asiento: Impuestos por pagar (que nace en la centralización del cierre) contra Banco.</template>
+            <template v-else>No genera asiento: regístralo en la conciliación bancaria cuando aparezca en la cartola.</template>
+        </p>
+        <div class="grid gap-5">
+            <Campo etiqueta="Fecha de pago" id="fecha-pago-f" obligatorio><input id="fecha-pago-f" v-model="fechaPago" type="date" :max="hoy" class="campo h-11" /></Campo>
+            <Campo v-if="pagando?.tipo === 'f29'" etiqueta="Pagado desde" id="cuenta-pago-f">
+                <select id="cuenta-pago-f" v-model="cuentaPago" class="campo h-11"><option :value="null">Sin asiento</option><option v-for="c in cuentasBancarias" :key="c.id" :value="c.id">{{ c.banco }} {{ c.numero }} · {{ c.nombre }}</option></select>
+            </Campo>
+        </div>
         <template #pie>
             <button class="btn btn-secundario" @click="pagando = null">Cancelar</button>
             <button class="btn btn-primario" :disabled="!fechaPago" @click="pagar">Marcar pagado</button>

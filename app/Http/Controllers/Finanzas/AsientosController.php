@@ -168,6 +168,10 @@ class AsientosController extends Controller
             'nomina_pago' => ($n = \App\Modules\Tesoreria\Models\NominaPago::find($a->origen_id))
                 ? ['texto' => "Nómina de pago N° {$n->numero}", 'url' => "/tesoreria/nominas/{$n->id}"]
                 : ['texto' => 'Nómina de pago', 'url' => null],
+            'cierre_mensual' => ($c = \App\Modules\Finanzas\Models\CierreMensual::find($a->origen_id))
+                ? ['texto' => "Cierre de {$c->periodo}", 'url' => "/finanzas/cierre-mensual?periodo={$c->periodo}"]
+                : ['texto' => 'Cierre mensual', 'url' => null],
+            'impuesto_pago' => ['texto' => 'Pago de impuesto', 'url' => '/acreedores/impuestos'],
             'movimiento_bancario' => ['texto' => 'Movimiento de la cartola', 'url' => '/tesoreria/conciliacion?vista=conciliado'],
             default => null,
         };

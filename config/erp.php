@@ -77,7 +77,7 @@ return [
                 'plan-de-cuentas' => ['nombre' => 'Plan de cuentas', 'acciones' => ['ver', 'crear', 'editar', 'exportar'], 'fase' => 1, 'ruta' => 'finanzas.plan'],
                 'asientos-contables' => ['nombre' => 'Asientos contables', 'acciones' => $crud, 'fase' => 1, 'ruta' => 'finanzas.asientos.index'],
                 'balances-y-reportes' => ['nombre' => 'Balances', 'acciones' => ['ver', 'exportar'], 'fase' => 1, 'ruta' => 'finanzas.balances'],
-                'cierre-mensual' => ['nombre' => 'Cierre mensual', 'acciones' => ['ver', 'editar', 'aprobar'], 'fase' => 5, 'ruta' => null],
+                'cierre-mensual' => ['nombre' => 'Cierre mensual', 'acciones' => ['ver', 'editar', 'aprobar'], 'fase' => 5, 'ruta' => 'finanzas.cierre'],
             ],
         ],
 
@@ -85,10 +85,10 @@ return [
             'nombre' => 'Reportes',
             'icono' => 'panel',
             'submodulos' => [
-                'resultado-por-unidad' => ['nombre' => 'Resultado por unidad', 'acciones' => ['ver', 'exportar'], 'fase' => 5, 'ruta' => null],
-                'presupuesto' => ['nombre' => 'Presupuesto vs. real', 'acciones' => [...$crud], 'fase' => 5, 'ruta' => null],
-                'antiguedad-de-deuda' => ['nombre' => 'Antigüedad de deuda', 'acciones' => ['ver', 'exportar'], 'fase' => 5, 'ruta' => null],
-                'cuadratura-rcv' => ['nombre' => 'Cuadratura con el RCV', 'acciones' => ['ver', 'exportar'], 'fase' => 5, 'ruta' => null],
+                'resultado-por-unidad' => ['nombre' => 'Resultado por unidad', 'acciones' => ['ver', 'exportar'], 'fase' => 5, 'ruta' => 'reportes.resultado'],
+                'presupuesto' => ['nombre' => 'Presupuesto vs. real', 'acciones' => [...$crud], 'fase' => 5, 'ruta' => 'reportes.presupuesto'],
+                'antiguedad-de-deuda' => ['nombre' => 'Antigüedad de deuda', 'acciones' => ['ver', 'exportar'], 'fase' => 5, 'ruta' => 'reportes.antiguedad'],
+                'cuadratura-rcv' => ['nombre' => 'Cuadratura con el RCV', 'acciones' => ['ver', 'exportar'], 'fase' => 5, 'ruta' => 'reportes.cuadratura'],
             ],
         ],
 

@@ -34,6 +34,7 @@ class Contabilidad
         ['1.1.05', 'Anticipos a proveedores', 'activo', 'anticipos_proveedores'],
         ['1.1.06', 'Cuentas por cobrar a empresas relacionadas', 'activo', 'relacionadas_cobrar'],
         ['1.1.07', 'PPM', 'activo', 'ppm'],
+        ['1.1.08', 'IVA remanente crédito fiscal', 'activo', 'iva_remanente'],
         ['1.2.01', 'Activo fijo', 'activo', 'activo_fijo'],
         ['2.1.01', 'Proveedores', 'pasivo', 'proveedores'],
         ['2.1.02', 'IVA débito fiscal', 'pasivo', 'iva_debito'],
@@ -109,6 +110,12 @@ class Contabilidad
         $f = CarbonImmutable::parse($fecha);
         if ($tipo !== 'automatico') {
             $this->exigirPeriodoAbierto($f);
+        } elseif ($cierre = $this->cierreHasta()) {
+            // Un asiento automático de un período ya cerrado se registra el primer día abierto.
+            if ($f->toDateString() <= $cierre) {
+                $glosa .= ' (fecha original '.$f->format('d-m-Y').', período cerrado)';
+                $f = CarbonImmutable::parse($cierre)->addDay();
+            }
         }
         $lineas = array_values(array_filter($lineas, fn ($l) => (int) ($l['debe'] ?? 0) !== 0 || (int) ($l['haber'] ?? 0) !== 0));
         if (count($lineas) < 2) {
@@ -255,10 +262,18 @@ class Contabilidad
         });
     }
 
-    private function exigirPeriodoAbierto(CarbonImmutable $fecha): void
+    /** Último día del período cerrado (AAAA-MM-DD), o null si no hay cierre. */
+    public function cierreHasta(): ?string
     {
         $cierre = trim((string) $this->parametros->valor('contabilidad.cierre_hasta'));
-        if ($cierre !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $cierre) && $fecha->toDateString() <= $cierre) {
+
+        return $cierre !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $cierre) ? $cierre : null;
+    }
+
+    private function exigirPeriodoAbierto(CarbonImmutable $fecha): void
+    {
+        $cierre = $this->cierreHasta();
+        if ($cierre !== null && $fecha->toDateString() <= $cierre) {
             throw ValidationException::withMessages(['fecha' => 'El período está cerrado hasta el '.CarbonImmutable::parse($cierre)->format('d-m-Y').': usa una fecha posterior.']);
         }
     }

@@ -8,6 +8,8 @@ use App\Modules\Acreedores\Models\ObligacionFiscal;
 use App\Modules\Core\Auditoria\Auditoria;
 use App\Modules\Core\Parametros\Parametros;
 use App\Modules\Documentos\LibroCompras;
+use App\Modules\Finanzas\Contabilidad;
+use App\Modules\Finanzas\Models\CuentaBancaria;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +22,8 @@ use Illuminate\Validation\ValidationException;
  */
 class Impuestos
 {
+    public const ORIGEN_PAGO = 'impuesto_pago';
+
     public function __construct(private Parametros $parametros, private LibroCompras $libro, private Auditoria $auditoria) {}
 
     public function vencimientoSugerido(string $tipo, string $periodo): string
@@ -76,14 +80,31 @@ class Impuestos
         });
     }
 
-    public function pagar(ObligacionFiscal $f, string $fecha, User $user): ObligacionFiscal
+    /**
+     * Marca pagado. El F29 pagado desde una cuenta bancaria registra su asiento
+     * (Impuestos por pagar contra Banco); la deuda nace en la centralización del cierre.
+     */
+    public function pagar(ObligacionFiscal $f, string $fecha, User $user, ?int $cuentaBancariaId = null): ObligacionFiscal
     {
         if ($f->estado === 'pagado') {
             throw ValidationException::withMessages(['obligacion' => 'Ya está pagado.']);
         }
-        $f->forceFill(['estado' => 'pagado', 'pagado_el' => $fecha])->save();
-        $this->auditoria->registrar('impuestos.pagar', $f, null, ['fecha' => $fecha, 'por' => $user->id]);
 
-        return $f;
+        return DB::transaction(function () use ($f, $fecha, $user, $cuentaBancariaId) {
+            $asiento = null;
+            if ($cuentaBancariaId && $f->tipo === 'f29' && $f->monto > 0) {
+                $cuenta = CuentaBancaria::where('activa', true)->find($cuentaBancariaId)
+                    ?? throw ValidationException::withMessages(['cuenta_bancaria_id' => 'Cuenta bancaria no válida o inactiva.']);
+                $c = app(Contabilidad::class);
+                $asiento = $c->registrar($fecha, "Pago F29 período {$f->periodo}", [
+                    ['cuenta_id' => $c->cuenta('impuestos_por_pagar')->id, 'debe' => $f->monto, 'haber' => 0],
+                    ['cuenta_id' => $cuenta->cuenta_contable_id, 'debe' => 0, 'haber' => $f->monto],
+                ], $user, 'automatico', [self::ORIGEN_PAGO, $f->id]);
+            }
+            $f->forceFill(['estado' => 'pagado', 'pagado_el' => $fecha, 'pago_asiento_id' => $asiento?->id])->save();
+            $this->auditoria->registrar('impuestos.pagar', $f, null, ['fecha' => $fecha, 'por' => $user->id, 'asiento' => $asiento?->numero]);
+
+            return $f;
+        });
     }
 }
