@@ -35,9 +35,9 @@ class AuditoriaSeguridadTest extends TestCase
     /** Rol acotado que administra usuarios pero no tiene más permisos. */
     private function adminUsuarios(): User
     {
-        $rol = Rol::create(['perfil_id' => Perfil::where('clave', 'rrhh')->value('id'), 'nombre' => 'Admin usuarios '.Str::random(4), 'activo' => true]);
+        $rol = Rol::create(['perfil_id' => Perfil::where('clave', 'finanzas')->value('id'), 'nombre' => 'Admin usuarios '.Str::random(4), 'activo' => true]);
         $rol->permisos()->sync(Permiso::whereIn('clave', ['configuracion.usuarios.ver', 'configuracion.usuarios.crear', 'configuracion.usuarios.editar'])->pluck('id'));
-        $u = $this->usuario($this->e, 'Cajera');
+        $u = $this->usuario($this->e, 'Aprobador de unidad');
         UsuarioEmpresa::where('user_id', $u->id)->update(['rol_id' => $rol->id]);
 
         return $u->fresh();
@@ -54,12 +54,12 @@ class AuditoriaSeguridadTest extends TestCase
         $gerente = Rol::where('nombre', 'Gerente')->value('id');
         $superadmin = Rol::whereHas('perfil', fn ($q) => $q->where('clave', 'superadmin'))->value('id');
 
-        $this->entrar($actor)->post('/configuracion/usuarios/invitar', ['email' => 'nuevo@obramax.cl', 'nombre' => 'Nuevo', 'rol_id' => $gerente])
+        $this->entrar($actor)->post('/configuracion/usuarios/invitar', ['email' => 'nuevo@phoenixservice.cl', 'nombre' => 'Nuevo', 'rol_id' => $gerente])
             ->assertSessionHasErrors('rol_id');
-        $this->entrar($actor)->post('/configuracion/usuarios/invitar', ['email' => 'nuevo@obramax.cl', 'nombre' => 'Nuevo', 'rol_id' => $superadmin])
+        $this->entrar($actor)->post('/configuracion/usuarios/invitar', ['email' => 'nuevo@phoenixservice.cl', 'nombre' => 'Nuevo', 'rol_id' => $superadmin])
             ->assertSessionHasErrors('rol_id');
 
-        $cajera = $this->usuario($this->e, 'Cajera');
+        $cajera = $this->usuario($this->e, 'Aprobador de unidad');
         $this->entrar($actor)->put('/configuracion/usuarios/'.$this->membresia($cajera)->id, ['rol_id' => $gerente, 'activo' => true])
             ->assertSessionHasErrors('rol_id');
     }
@@ -67,9 +67,9 @@ class AuditoriaSeguridadTest extends TestCase
     public function test_quien_administra_usuarios_no_toca_a_un_superadmin_ni_a_alguien_mas_poderoso(): void
     {
         $actor = $this->adminUsuarios();
-        $su = $this->usuario($this->e, 'Cajera', superadmin: true);
+        $su = $this->usuario($this->e, 'Aprobador de unidad', superadmin: true);
         $gerente = $this->usuario($this->e, 'Gerente');
-        $cajera = Rol::where('nombre', 'Cajera')->value('id');
+        $cajera = Rol::where('nombre', 'Aprobador de unidad')->value('id');
 
         $this->entrar($actor)->put('/configuracion/usuarios/'.$this->membresia($su)->id, ['rol_id' => $this->membresia($su)->rol_id, 'activo' => false])
             ->assertForbidden();
@@ -86,7 +86,7 @@ class AuditoriaSeguridadTest extends TestCase
         $token = Str::random(64);
         Invitacion::create([
             'email' => $email, 'nombre' => 'Invitada', 'token_hash' => hash('sha256', $token),
-            'empresa_id' => $this->e->id, 'rol_id' => Rol::where('nombre', 'Cajera')->value('id'),
+            'empresa_id' => $this->e->id, 'rol_id' => Rol::where('nombre', 'Aprobador de unidad')->value('id'),
             'invitado_por' => $admin->id, 'expira_at' => now()->addDay(),
         ]);
 
@@ -135,15 +135,6 @@ class AuditoriaSeguridadTest extends TestCase
 
         $this->assertContains('prueba.global.propio', $acciones);
         $this->assertNotContains('prueba.global.ajeno', $acciones);
-    }
-
-    public function test_no_se_asigna_una_meta_a_un_usuario_de_otra_empresa(): void
-    {
-        $admin = $this->usuario($this->e, 'Administrador del sistema', superadmin: true);
-        $ajeno = $this->usuario($this->empresa(), 'Ejecutiva comercial');
-
-        $this->entrar($admin)->post('/configuracion/metas', ['periodo' => now()->format('Y-m'), 'indicador' => array_key_first(\App\Modules\Comercial\Models\Meta::INDICADORES), 'alcance' => 'vendedor', 'user_id' => $ajeno->id, 'objetivo' => 100])
-            ->assertSessionHasErrors('user_id');
     }
 
     public function test_restablecer_contrasena_responde_igual_exista_o_no_el_correo(): void

@@ -21,11 +21,11 @@ class CuentaContable extends Model
 
     protected $table = 'cuentas_contables';
 
-    protected $fillable = ['codigo', 'nombre', 'tipo', 'clave', 'activa'];
+    protected $fillable = ['codigo', 'nombre', 'tipo', 'clave', 'exige_centro_costo', 'activa'];
 
     protected function casts(): array
     {
-        return ['activa' => 'boolean'];
+        return ['activa' => 'boolean', 'exige_centro_costo' => 'boolean'];
     }
 
     public function lineas(): HasMany

@@ -1,5 +1,5 @@
 # crontab del usuario "erp" (crontab -u erp deploy/crontab). Hora del servidor: America/Santiago.
-# Planificador de Laravel: tareas de la app (DTE, retención, alertas, integraciones, etc.).
+# Planificador de Laravel: tareas de la app (retención, alertas, usuarios inactivos, etc.).
 * * * * * cd /var/www/erp && php artisan schedule:run >> /dev/null 2>&1
 # Respaldo diario fuera del horario de uso (mantenedor: frecuencia 24 h).
 15 1 * * * . /etc/erp/respaldo.env && /var/www/erp/deploy/respaldo.sh >> /var/log/erp/respaldo.log 2>&1

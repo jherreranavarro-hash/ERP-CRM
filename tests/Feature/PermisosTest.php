@@ -15,7 +15,7 @@ class PermisosTest extends TestCase
 
     public function test_la_cajera_no_entra_a_configuracion(): void
     {
-        $u = $this->usuario($this->empresa(), 'Cajera');
+        $u = $this->usuario($this->empresa(), 'Aprobador de unidad');
 
         $this->entrar($u)->get('/configuracion/usuarios')->assertForbidden();
         $this->entrar($u)->get('/configuracion/parametros')->assertForbidden();
@@ -42,16 +42,19 @@ class PermisosTest extends TestCase
     public function test_ni_el_superadmin_tiene_permisos_restringidos(): void
     {
         $e = $this->empresa();
-        $u = $this->usuario($e, 'Administrador del sistema', superadmin: true);
+        // Marca SuperAdmin con un rol de solo lectura: lo restringido exige que el rol lo tenga.
+        $u = $this->usuario($e, 'Auditor', superadmin: true);
         app(Tenancy::class)->establecer($e);
 
-        $this->assertTrue(app(Rbac::class)->permite($u, 'configuracion.usuarios.ver'));
-        $this->assertFalse(app(Rbac::class)->permite($u, 'ventascrm.grabaciones.escuchar'));
+        $this->assertTrue(app(Rbac::class)->permite($u, 'configuracion.usuarios.editar'));
+        // Esta versión no trae permisos restringidos; el mecanismo sigue disponible por configuración.
+        config(['erp.permisos_restringidos' => ['finanzas.cierre-mensual.aprobar']]);
+        $this->assertFalse(app(Rbac::class)->permite($u, 'finanzas.cierre-mensual.aprobar'));
     }
 
     public function test_perfil_con_2fa_obligatorio_queda_retenido_hasta_activarlo(): void
     {
-        $u = $this->usuario($this->empresa(), 'Cajera', con2fa: false);
+        $u = $this->usuario($this->empresa(), 'Aprobador de unidad', con2fa: false);
 
         $this->entrar($u)->get('/')->assertRedirect(route('perfil.seguridad'));
         $this->entrar($u)->get('/perfil/seguridad')->assertOk();
@@ -59,7 +62,7 @@ class PermisosTest extends TestCase
 
     public function test_perfil_sin_2fa_obligatorio_entra_directo(): void
     {
-        $u = $this->usuario($this->empresa(), 'Ejecutiva comercial', con2fa: false);
+        $u = $this->usuario($this->empresa(), 'Auditor', con2fa: false);
 
         $this->entrar($u)->get('/')->assertOk();
     }

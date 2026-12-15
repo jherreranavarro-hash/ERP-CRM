@@ -1,6 +1,6 @@
 # Probar el ERP en tu computador (Docker)
 
-Entorno de **prueba** con datos de demostración. Las integraciones externas (SII, central telefónica, WhatsApp, Meta, LinkedIn, IA y mapas) están simuladas: nada sale de tu computador y los correos no se envían, quedan en el registro.
+Entorno de **prueba** con las cuatro sociedades del grupo y datos de demostración. Nada sale de tu computador: los documentos del SII se cargan por archivo y los correos no se envían, quedan en el registro.
 
 ## 1. Instalar Docker (una vez)
 
@@ -8,12 +8,12 @@ Descarga e instala **Docker Desktop** desde https://www.docker.com/products/dock
 
 ## 2. Bajar el sistema
 
-Opción A, sin git: en GitHub abre el repositorio, elige la rama `fase-7-docker-prueba`, pulsa **Code → Download ZIP** y descomprímelo.
+Opción A, sin git: en GitHub abre el repositorio, elige la rama del pull request que quieras probar, pulsa **Code → Download ZIP** y descomprímelo.
 
 Opción B, con git:
 
 ```
-git clone -b fase-7-docker-prueba https://github.com/jherreranavarro-hash/ERP-CRM.git
+git clone -b claude/project-thread-22o9y2 https://github.com/jherreranavarro-hash/ERP-CRM.git
 ```
 
 ## 3. Levantarlo
@@ -30,10 +30,12 @@ La primera vez tarda unos minutos porque descarga y arma todo. Las siguientes ve
 
 | Usuario | Perfil |
 |---|---|
-| `admin@obramax.cl` | SuperAdmin, ve todo y tiene dos empresas (Obramax y ObraCenter Santander) |
-| `caja@obramax.cl` | Cajera de Casa Matriz |
+| `admin@erp.test` | SuperAdmin, ve todo y tiene las cuatro sociedades (Phoenix Service, Phoenix Sales, P&S y Phigital) |
+| `contador@erp.test` | Contador de Phoenix Service |
 
-Contraseña de ambos: `ObramaxDemo2026`.
+Contraseña de ambos: `PhoenixDemo2026`.
+
+Para cambiar de sociedad, usa el selector de empresa arriba a la derecha. Lo primero para revisar está en **Contabilidad → Unidades y centros de costo** y **Configuración → Proveedores y acreedores**.
 
 Estos perfiles exigen verificación en dos pasos. En el primer ingreso el sistema te lleva a activarla: escanea el código QR con Google Authenticator o Microsoft Authenticator en tu teléfono y escribe el código de 6 dígitos. Guarda los códigos de recuperación que te muestra.
 
@@ -51,12 +53,12 @@ Para probar con más personas, invítalas desde **Configuración → Usuarios**.
 
 ## Qué corre adentro
 
-`app` (la aplicación web), `db` (PostgreSQL 16 con seguridad por empresa), `redis` (sesiones, caché y colas), `cola` (tareas en segundo plano: correos, DTE, reportes), `programador` (tareas programadas) y `reverb` (pantallas en tiempo real del contact center y WhatsApp).
+`app` (la aplicación web), `db` (PostgreSQL 16 con seguridad por empresa), `redis` (sesiones, caché y colas), `cola` (tareas en segundo plano: correos, importaciones, reportes) y `programador` (tareas programadas).
 
 El sistema solo queda accesible desde tu propio computador (`127.0.0.1`). Las contraseñas de la base y los secretos internos son de prueba o se generan solos al primer arranque, por eso este entorno **no** sirve para producción: para eso está `docs/despliegue.md`.
 
 ## Si algo falla
 
-- **"port is already allocated"**: otro programa usa el puerto 8000. Cierra ese programa o cambia `127.0.0.1:8000` por `127.0.0.1:8001` en `docker-compose.yml` (y entra por http://localhost:8001; en ese caso agrega `REVERB_PUBLIC_PORT: 8001` y `APP_URL: http://localhost:8001` en el servicio `app`).
+- **"port is already allocated"**: otro programa usa el puerto 8000. Cierra ese programa o cambia `127.0.0.1:8000` por `127.0.0.1:8001` en `docker-compose.yml` (y entra por http://localhost:8001; en ese caso cambia también `APP_URL: http://localhost:8001` en el servicio `app`).
 - **La página no carga después de levantarlo**: espera un minuto y revisa `docker compose ps`. Todos los servicios deben decir `healthy` o `running`.
 - **Olvidé la verificación en dos pasos**: usa uno de los códigos de recuperación, o borra todo y parte de cero.

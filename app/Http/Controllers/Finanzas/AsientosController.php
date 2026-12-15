@@ -114,7 +114,7 @@ class AsientosController extends Controller
 
         return Inertia::render('Finanzas/PlanCuentas', [
             'cuentas' => CuentaContable::withCount('lineas')->orderBy('codigo')->get()->map(fn ($c) => ['id' => $c->id, 'codigo' => $c->codigo, 'nombre' => $c->nombre, 'tipo' => $c->tipo,
-                'clave' => $c->clave, 'activa' => $c->activa, 'movimientos' => $c->lineas_count]),
+                'clave' => $c->clave, 'exige_centro_costo' => $c->exige_centro_costo, 'activa' => $c->activa, 'movimientos' => $c->lineas_count]),
             'tipos' => CuentaContable::TIPOS,
         ]);
     }
@@ -125,6 +125,7 @@ class AsientosController extends Controller
             'codigo' => ['required', 'string', 'max:20', 'regex:/^[0-9.]+$/', Rule::unique('cuentas_contables')->where('empresa_id', app(Tenancy::class)->id())->ignore($cuenta?->id)],
             'nombre' => ['required', 'string', 'max:100'],
             'tipo' => ['required', Rule::in(array_keys(CuentaContable::TIPOS))],
+            'exige_centro_costo' => ['boolean'],
             'activa' => ['boolean'],
         ], ['codigo.regex' => 'El código usa solo números y puntos (ej. 5.1.10).']);
         if ($cuenta) {
@@ -146,19 +147,16 @@ class AsientosController extends Controller
     private function opciones(): array
     {
         return [
-            'cuentas' => CuentaContable::where('activa', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'tipo']),
-            'centros' => CentroCosto::where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
+            'cuentas' => CuentaContable::where('activa', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'tipo', 'exige_centro_costo']),
+            'centros' => CentroCosto::with('unidad:id,codigo')->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad_negocio_id'])
+                ->map(fn ($c) => ['id' => $c->id, 'codigo' => $c->codigo, 'nombre' => $c->nombre, 'unidad' => $c->unidad?->codigo]),
         ];
     }
 
     private function origen(Asiento $a): ?array
     {
         return match ($a->origen_tipo) {
-            'documento' => ['texto' => 'Documento tributario', 'url' => "/caja/documentos/{$a->origen_id}"],
-            'pago' => ['texto' => 'Cobro', 'url' => null],
-            'factura_proveedor' => ['texto' => 'Factura de proveedor', 'url' => "/compras/facturas/{$a->origen_id}"],
-            'pago_proveedor' => ['texto' => 'Pago a proveedor', 'url' => null],
-            'honorario', 'honorario_pago' => ['texto' => 'Boleta de honorarios', 'url' => '/finanzas/honorarios'],
+            // Las fases siguientes agregan documentos recibidos, obligaciones y pagos.
             default => null,
         };
     }

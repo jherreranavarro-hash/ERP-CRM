@@ -18,9 +18,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ControlSesion
 {
-    private const PERFILES_CRITICOS = ['caja', 'finanzas'];
+    private const PERFILES_CRITICOS = ['finanzas', 'tesoreria'];
 
-    private const PERFILES_ADMIN = ['superadmin', 'finanzas', 'rrhh', 'caja', 'gerencia'];
+    private const PERFILES_ADMIN = ['superadmin', 'finanzas', 'tesoreria', 'gerencia'];
 
     public function __construct(private Parametros $parametros, private Sesiones $sesiones) {}
 

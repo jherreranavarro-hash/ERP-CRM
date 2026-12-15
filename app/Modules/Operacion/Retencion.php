@@ -22,15 +22,9 @@ use Illuminate\Support\Facades\Storage;
  *  - Auditoría (trazabilidad): es de solo inserción para el rol de la app. La purga
  *    de lo que supere el plazo (mín. 6 años) la hace el DBA con el rol dueño.
  *  - Documentos tributarios y libros: son inmutables y su plazo mínimo es de 6 años.
- *  - Prospectos: siempre se anonimizan (nunca se borran) porque los referencian
- *    llamadas, conversaciones y campañas; "archivar" exporta antes de anonimizar.
  */
 class Retencion
 {
-    public const ANONIMO = 'Prospecto anonimizado';
-
-    public const TEXTO_RETIRADO = '[contenido retirado por la política de retención]';
-
     public function __construct(private Parametros $parametros, private Tenancy $tenancy) {}
 
     /** @return list<RetencionEjecucion> */
@@ -53,13 +47,9 @@ class Retencion
         if ($this->parametros->valor('retencion.retencion_legal')) {
             return [$this->registrar('todas', 'suspendida', 0, now())];
         }
-        $accion = (string) $this->parametros->valor('retencion.accion_al_vencer');
-
-        return [
-            $this->grabaciones($accion),
-            $this->mensajeria($accion),
-            $this->prospectos($accion),
-        ];
+        // Los documentos de esta versión (facturas, obligaciones, asientos) son
+        // tributarios o contables: se conservan todo el plazo de fiscalización.
+        return [];
     }
 
     /** Logs de API y de aplicación: no dependen de la empresa. @return list<RetencionEjecucion> */
@@ -87,63 +77,6 @@ class Retencion
         $hechas[] = $this->registrar('logs_app', 'eliminar', $n, $limite, global: true);
 
         return $hechas;
-    }
-
-    private function grabaciones(string $accion): RetencionEjecucion
-    {
-        $limite = now()->subDays((int) $this->parametros->valor('retencion.grabaciones_dias'));
-        $q = DB::table('llamadas')->where('empresa_id', $this->tenancy->id())->whereNotNull('grabacion_ref')->where('inicio', '<', $limite);
-
-        // El audio vive en el almacenamiento de la central: se deja un manifiesto con las
-        // referencias para que el proceso del PBX lo purgue, y la app olvida la referencia.
-        $refs = (clone $q)->orderBy('id')->get(['id', 'grabacion_ref', 'inicio']);
-        $archivo = $refs->isEmpty() ? null : $this->escribir('grabaciones', $refs);
-        $n = $refs->isEmpty() ? 0 : (clone $q)->update(['grabacion_ref' => null, 'updated_at' => now()]);
-
-        return $this->registrar('grabaciones', $accion, $n, $limite, $archivo);
-    }
-
-    private function mensajeria(string $accion): RetencionEjecucion
-    {
-        $limite = now()->subDays((int) $this->parametros->valor('retencion.mensajeria_dias'));
-        $total = 0;
-        $archivos = [];
-        foreach (['wa_mensajes', 'li_mensajes'] as $tabla) {
-            $q = DB::table($tabla)->where('empresa_id', $this->tenancy->id())->where('created_at', '<', $limite);
-            if ($accion === 'anonimizar') {
-                $total += (clone $q)->where('cuerpo', '<>', self::TEXTO_RETIRADO)->update(['cuerpo' => self::TEXTO_RETIRADO, 'updated_at' => now()]);
-
-                continue;
-            }
-            [$n, $archivo] = $this->archivarYBorrar($q, $tabla, 'mensajeria', $accion === 'archivar');
-            $total += $n;
-            $archivos[] = $archivo;
-        }
-
-        return $this->registrar('mensajeria', $accion, $total, $limite, implode(', ', array_filter($archivos)) ?: null);
-    }
-
-    private function prospectos(string $accion): RetencionEjecucion
-    {
-        $limite = now()->subDays((int) $this->parametros->valor('retencion.prospectos_dias'));
-        $q = DB::table('leads')->where('empresa_id', $this->tenancy->id())
-            ->whereNotIn('estado', ['ganado'])
-            ->where('nombre', '<>', self::ANONIMO)
-            ->whereRaw('coalesce(ultimo_contacto_at, updated_at) < ?', [$limite]);
-
-        $filas = (clone $q)->orderBy('id')->get();
-        $archivo = $accion === 'archivar' && $filas->isNotEmpty() ? $this->escribir('prospectos', $filas) : null;
-        $ids = $filas->pluck('id');
-        if ($ids->isNotEmpty()) {
-            DB::table('leads')->whereIn('id', $ids)->update([
-                'nombre' => self::ANONIMO, 'rut' => null, 'telefono' => '000000000', 'email' => null,
-                'direccion' => null, 'notas' => null, 'updated_at' => now(),
-            ]);
-            DB::table('ads_leads')->whereIn('lead_id', $ids)->update(['nombre' => self::ANONIMO, 'telefono' => '000000000', 'email' => null, 'updated_at' => now()]);
-            DB::table('wa_conversaciones')->whereIn('lead_id', $ids)->whereNull('cliente_id')->update(['nombre' => null, 'updated_at' => now()]);
-        }
-
-        return $this->registrar('prospectos', 'anonimizar', $ids->count(), $limite, $archivo);
     }
 
     /** @return array{0:int,1:?string} */

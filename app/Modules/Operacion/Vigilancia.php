@@ -5,15 +5,13 @@ namespace App\Modules\Operacion;
 use App\Modules\Core\Models\Empresa;
 use App\Modules\Core\Parametros\Parametros;
 use App\Modules\Core\Tenancy\Tenancy;
-use App\Modules\Facturacion\Models\FolioRango;
-use App\Modules\Integraciones\Models\Integracion;
 use App\Modules\Operacion\Models\Alerta;
 use App\Modules\Operacion\Models\Respaldo;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Revisión periódica que alimenta "Notificaciones y alertas": uso anómalo de API,
- * folios por agotarse, integraciones caídas y respaldos o pruebas de restauración
+ * integraciones caídas y respaldos o pruebas de restauración
  * atrasados. Corre cada hora (operacion:vigilar).
  */
 class Vigilancia
@@ -31,11 +29,6 @@ class Vigilancia
     public function revisar(): array
     {
         $emitidas = [...$this->respaldos(), ...$this->api()];
-        foreach (Empresa::where('activo', true)->orderBy('id')->get() as $empresa) {
-            $this->tenancy->como($empresa, function () use (&$emitidas) {
-                array_push($emitidas, ...$this->folios(), ...$this->integraciones());
-            });
-        }
 
         return array_values(array_filter($emitidas));
     }
@@ -85,37 +78,6 @@ class Vigilancia
         }
 
         return $out;
-    }
-
-    /** @return list<?Alerta> */
-    public function folios(): array
-    {
-        $restantesMin = (int) $this->parametros->valor('folios.aviso_restantes');
-        $pct = (float) $this->parametros->valor('folios.aviso_porcentaje');
-
-        // Por tipo de DTE: lo que queda en todos los rangos activos.
-        return FolioRango::where('activo', true)->get()->groupBy('tipo_dte')
-            ->map(function ($rangos, $tipo) use ($restantesMin, $pct) {
-                $restantes = $rangos->sum(fn (FolioRango $r) => $r->restantes());
-                $total = $rangos->sum(fn (FolioRango $r) => $r->hasta - $r->desde + 1);
-                if ($restantes >= $restantesMin && $restantes >= $total * $pct / 100) {
-                    return null;
-                }
-
-                return $this->alertas->emitir('folios_por_agotarse', "Quedan {$restantes} folios del tipo {$tipo}", [
-                    'tipo_dte' => $tipo, 'restantes' => $restantes, 'aviso_desde' => $restantesMin,
-                ], "dte:{$tipo}");
-            })->values()->all();
-    }
-
-    /** @return list<?Alerta> */
-    public function integraciones(): array
-    {
-        return Integracion::where('activa', true)->where('salud', 'caida')->get()
-            ->map(fn (Integracion $i) => $this->alertas->emitir('integracion_caida', 'Integración caída: '.(Integracion::TIPOS[$i->tipo]['nombre'] ?? $i->tipo), [
-                'integracion' => $i->tipo, 'desde' => $i->salud_at?->timezone('America/Santiago')->format('d-m-Y H:i'),
-            ], $i->tipo, ventanaHoras: 6))
-            ->all();
     }
 
     /** @return list<?Alerta> */

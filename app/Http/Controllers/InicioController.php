@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Modules\Core\Models\Local;
 use App\Modules\Core\Models\ParametroCambio;
 use App\Modules\Core\Models\Trazabilidad;
 use App\Modules\Core\Models\UsuarioEmpresa;
@@ -17,7 +16,7 @@ class InicioController extends Controller
 
         return Inertia::render('Inicio', [
             'resumen' => [
-                'locales' => Local::where('activo', true)->count(),
+                'centros' => \App\Modules\Finanzas\Models\CentroCosto::where('activo', true)->count(),
                 'usuarios' => UsuarioEmpresa::where('empresa_id', app(\App\Modules\Core\Tenancy\Tenancy::class)->id())->where('activo', true)->count(),
                 'por_aprobar' => $user->tienePermiso('configuracion.parametros.aprobar')
                     ? ParametroCambio::where('estado', 'propuesto')->where('propuesto_por', '!=', $user->id)->count() : null,

@@ -14,15 +14,10 @@ class RolesSeeder extends Seeder
     {
         $roles = [
             ['Administrador del sistema', 'superadmin', ['*'], []],
-            ['Gerente', 'gerencia', ['dashboard.*', '*.ver', '*.exportar', '*.aprobar'], ['configuracion.parametros.proponer']],
-            ['Analista de Finanzas', 'finanzas', ['dashboard.*', 'finanzas.*', 'caja.cierres-de-caja.*', 'configuracion.cuentas-corrientes.*', 'configuracion.folios.*', 'compras.factura-de-proveedores.*'], ['configuracion.parametros.ver', 'configuracion.parametros.proponer', 'configuracion.clientes.ver', 'configuracion.proveedores.ver', 'compras.orden-de-compra.ver']],
-            ['Analista de RRHH', 'rrhh', ['rrhh.*'], ['configuracion.parametros.ver', 'configuracion.parametros.proponer']],
-            ['Cajera', 'caja', ['caja.*', '!caja.*.aprobar'], ['ventascrm.cotizacion.ver', 'configuracion.clientes.ver', 'configuracion.clientes.crear', 'configuracion.producto.ver']],
-            ['Ejecutiva comercial', 'ventas', ['dashboard.*', 'ventascrm.dashboard.*', 'ventascrm.cotizacion.*', 'ventascrm.orden-de-venta.*', 'ventascrm.cuentas-corrientes.*', 'ventascrm.lista-de-recorrido.ver', 'ventascrm.lista-de-recorrido.crear', 'ventascrm.whatsapp.ver', 'ventascrm.whatsapp.crear', 'ventascrm.linkedin.ver', 'ventascrm.linkedin.crear', 'inventario.stock.ver'], ['caja.facturas-de-ventas.ver', 'caja.facturas-de-ventas.crear', 'caja.facturas-de-ventas.editar', 'configuracion.clientes.ver', 'configuracion.producto.ver']],
-            ['Agente de contact center', 'contact_center', ['ventascrm.agente.ver', 'ventascrm.script.ver', 'ventascrm.cotizacion.ver', 'ventascrm.cotizacion.crear', 'ventascrm.whatsapp.ver', 'ventascrm.whatsapp.crear'], []],
-            ['Supervisor de contact center', 'contact_center', ['ventascrm.*', 'configuracion.proveedor-ip.*', 'configuracion.numero-entrante.*', 'configuracion.ivr.*', 'configuracion.lista-negra.*'], ['ventascrm.grabaciones.escuchar']],
-            ['Bodeguero', 'bodega', ['inventario.*'], []],
-            ['Comprador', 'compras', ['compras.*', 'inventario.recepcion-de-mercaderia.*', 'configuracion.proveedores.*'], ['configuracion.producto.ver', 'inventario.stock.ver']],
+            ['Gerente', 'gerencia', ['*.ver', '*.exportar', '*.aprobar'], ['configuracion.parametros.proponer']],
+            ['Contador', 'finanzas', ['documentos.*', 'acreedores.*', 'finanzas.*', 'reportes.*', 'configuracion.proveedores.*'], ['configuracion.parametros.ver', 'configuracion.parametros.proponer', 'tesoreria.vencimientos.ver']],
+            ['Tesorero', 'tesoreria', ['tesoreria.*', 'reportes.antiguedad-de-deuda.*'], ['documentos.por-imputar.ver', 'acreedores.obligaciones.ver', 'configuracion.proveedores.ver', 'finanzas.asientos-contables.ver']],
+            ['Aprobador de unidad', 'aprobador', ['documentos.por-imputar.ver', 'documentos.por-imputar.aprobar', 'acreedores.*.ver', 'acreedores.*.aprobar', 'reportes.resultado-por-unidad.ver', 'reportes.presupuesto.ver'], []],
             ['Auditor', 'auditor', ['*.ver', '*.exportar'], []],
         ];
 
@@ -39,7 +34,7 @@ class RolesSeeder extends Seeder
         }
     }
 
-    /** Patrones fnmatch; los que empiezan con "!" excluyen (p. ej. la cajera no aprueba). */
+    /** Patrones fnmatch; los que empiezan con "!" excluyen (p. ej. quien imputa no aprueba). */
     private function coincide(string $clave, array $patrones): bool
     {
         $si = false;

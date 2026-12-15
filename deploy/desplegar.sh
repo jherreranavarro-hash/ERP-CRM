@@ -22,6 +22,5 @@ php artisan db:seed --database=pgsql_owner --class=PermisosSeeder --force
 
 php artisan optimize          # config, rutas, vistas y eventos en caché
 php artisan queue:restart     # los workers toman el código nuevo al terminar su job
-php artisan reverb:restart || true
 
 php artisan sistema:verificar-produccion

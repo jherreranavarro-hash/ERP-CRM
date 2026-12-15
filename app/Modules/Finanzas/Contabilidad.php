@@ -21,35 +21,44 @@ use Illuminate\Validation\ValidationException;
  */
 class Contabilidad
 {
-    /** Plan de cuentas inicial: [código, nombre, tipo, clave para asientos automáticos]. */
+    /**
+     * Plan de cuentas inicial para empresas de servicios: [código, nombre, tipo, clave
+     * para asientos automáticos]. Las cuentas de gasto exigen centro de costo. Cada
+     * empresa lo reemplaza o amplía desde el mantenedor.
+     */
     public const PLAN = [
         ['1.1.01', 'Caja', 'activo', 'caja'],
         ['1.1.02', 'Banco', 'activo', 'banco'],
         ['1.1.03', 'Clientes', 'activo', 'clientes'],
         ['1.1.04', 'IVA crédito fiscal', 'activo', 'iva_credito'],
-        ['1.1.05', 'Mercaderías', 'activo', 'inventario'],
-        ['1.1.06', 'Préstamos al personal', 'activo', 'prestamos_personal'],
-        ['1.1.07', 'Anticipos al personal', 'activo', 'anticipos_personal'],
+        ['1.1.05', 'Anticipos a proveedores', 'activo', 'anticipos_proveedores'],
+        ['1.1.06', 'Cuentas por cobrar a empresas relacionadas', 'activo', 'relacionadas_cobrar'],
+        ['1.1.07', 'PPM', 'activo', 'ppm'],
         ['1.2.01', 'Activo fijo', 'activo', null],
         ['2.1.01', 'Proveedores', 'pasivo', 'proveedores'],
         ['2.1.02', 'IVA débito fiscal', 'pasivo', 'iva_debito'],
         ['2.1.03', 'Retención de honorarios por pagar', 'pasivo', 'retencion_honorarios'],
         ['2.1.04', 'Honorarios por pagar', 'pasivo', 'honorarios_por_pagar'],
-        ['2.1.05', 'Remuneraciones por pagar', 'pasivo', 'remuneraciones_por_pagar'],
-        ['2.1.06', 'Cotizaciones previsionales por pagar', 'pasivo', 'leyes_sociales_por_pagar'],
-        ['2.1.07', 'Impuesto único por pagar', 'pasivo', 'impuesto_unico_por_pagar'],
-        ['2.1.08', 'Finiquitos por pagar', 'pasivo', 'finiquitos_por_pagar'],
+        ['2.1.05', 'Acreedores varios', 'pasivo', 'acreedores'],
+        ['2.1.06', 'Préstamos bancarios por pagar', 'pasivo', 'prestamos_por_pagar'],
+        ['2.1.07', 'Leasing por pagar', 'pasivo', 'leasing_por_pagar'],
+        ['2.1.08', 'Impuestos por pagar', 'pasivo', 'impuestos_por_pagar'],
+        ['2.1.09', 'Cotizaciones previsionales por pagar', 'pasivo', 'leyes_sociales_por_pagar'],
+        ['2.1.10', 'Cuentas por pagar a empresas relacionadas', 'pasivo', 'relacionadas_pagar'],
         ['3.1.01', 'Capital', 'patrimonio', 'capital'],
         ['3.1.02', 'Resultados acumulados', 'patrimonio', 'resultados_acumulados'],
-        ['4.1.01', 'Ventas', 'ingreso', 'ventas'],
+        ['4.1.01', 'Ingresos por servicios', 'ingreso', 'ventas'],
         ['4.1.02', 'Otros ingresos', 'ingreso', 'otros_ingresos'],
-        ['5.1.01', 'Costo de ventas', 'gasto', 'costo_ventas'],
+        ['5.1.01', 'Remuneraciones', 'gasto', 'remuneraciones'],
         ['5.1.02', 'Honorarios', 'gasto', 'honorarios'],
-        ['5.1.03', 'Remuneraciones', 'gasto', 'remuneraciones'],
-        ['5.1.06', 'Leyes sociales del empleador', 'gasto', 'leyes_sociales'],
-        ['5.1.07', 'Indemnizaciones', 'gasto', 'indemnizaciones'],
+        ['5.1.03', 'Arriendos', 'gasto', 'arriendos'],
         ['5.1.04', 'Gastos generales', 'gasto', 'gastos_generales'],
-        ['5.1.05', 'Gastos bancarios', 'gasto', 'gastos_bancarios'],
+        ['5.1.05', 'Servicios básicos', 'gasto', 'servicios_basicos'],
+        ['5.1.06', 'Software y tecnología', 'gasto', 'tecnologia'],
+        ['5.1.07', 'Asesorías externas', 'gasto', 'asesorias'],
+        ['5.1.08', 'Marketing y publicidad', 'gasto', 'marketing'],
+        ['5.2.01', 'Gastos bancarios', 'gasto', 'gastos_bancarios'],
+        ['5.2.02', 'Intereses financieros', 'gasto', 'intereses'],
     ];
 
     public function __construct(private Parametros $parametros, private Auditoria $auditoria, private Tenancy $tenancy) {}
@@ -69,7 +78,7 @@ class Contabilidad
             $codigos = CuentaContable::pluck('codigo')->all();
             foreach (self::PLAN as [$codigo, $nombre, $tipo, $clave]) {
                 if ($nuevo || ($clave && ! in_array($clave, $hay, true) && ! in_array($codigo, $codigos, true))) {
-                    CuentaContable::create(compact('codigo', 'nombre', 'tipo', 'clave'));
+                    CuentaContable::create(compact('codigo', 'nombre', 'tipo', 'clave') + ['exige_centro_costo' => $tipo === 'gasto']);
                 }
             }
         });
@@ -118,6 +127,10 @@ class Contabilidad
             }
             if (! empty($l['centro_costo_id']) && ! in_array((int) $l['centro_costo_id'], $centros, true)) {
                 throw ValidationException::withMessages(["lineas.{$i}.centro_costo_id" => 'Línea '.($i + 1).': centro de costo no válido.']);
+            }
+            // Los gastos se imputan siempre a un centro (y por él, a una unidad de negocio). Un reverso copia las líneas originales.
+            if ($c->exige_centro_costo && empty($l['centro_costo_id']) && $tipo !== 'reverso') {
+                throw ValidationException::withMessages(["lineas.{$i}.centro_costo_id" => 'Línea '.($i + 1).": la cuenta {$c->codigo} exige centro de costo."]);
             }
             $debe += $d;
             $haber += $h;

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Modules\ContactCenter\Models\Campana;
 use App\Modules\Core\Models\Empresa;
 use App\Modules\Core\Models\Rol;
 use App\Modules\Core\Models\UsuarioEmpresa;
@@ -55,71 +54,35 @@ class OperacionContinuidadTest extends TestCase
         $p->aprobar($p->proponer($clave, $valor, $alcance, 'Prueba', $this->a), $this->b, 'Ok');
     }
 
-    /** @return array{lead:int, conversacion:int, mensaje:int, llamada:int, api:int} */
-    private function datosAntiguos(): array
+    /** Log de API vencido (la única categoría que la retención borra en esta versión). */
+    private function logAntiguo(): int
     {
-        $viejo = now()->subYears(3);
-        $campana = Campana::create(['nombre' => 'Antigua', 'tipo' => 'saliente', 'estado' => 'terminada', 'fecha_inicio' => $viejo->toDateString(), 'asignacion' => 'round_robin',
-            'horario' => ['dias' => [1], 'desde' => '09:00', 'hasta' => '18:00'], 'creado_por' => $this->a->id]);
-        $e = $this->empresa->id;
-        $lead = DB::table('leads')->insertGetId(['empresa_id' => $e, 'campana_id' => $campana->id, 'nombre' => 'Juana Pérez', 'rut' => '11111111-1', 'telefono' => '56911112222',
-            'email' => 'juana@correo.cl', 'direccion' => 'Calle 1', 'estado' => 'perdido', 'created_at' => $viejo, 'updated_at' => $viejo]);
-        $conv = DB::table('wa_conversaciones')->insertGetId(['empresa_id' => $e, 'telefono' => '56911112222', 'nombre' => 'Juana', 'lead_id' => $lead, 'created_at' => $viejo, 'updated_at' => $viejo]);
-        $msg = DB::table('wa_mensajes')->insertGetId(['empresa_id' => $e, 'conversacion_id' => $conv, 'direccion' => 'entrante', 'cuerpo' => 'Hola, mi RUT es 11111111-1', 'estado' => 'recibido', 'created_at' => $viejo, 'updated_at' => $viejo]);
-        $nuevo = DB::table('wa_mensajes')->insertGetId(['empresa_id' => $e, 'conversacion_id' => $conv, 'direccion' => 'entrante', 'cuerpo' => 'Mensaje reciente', 'estado' => 'recibido', 'created_at' => now(), 'updated_at' => now()]);
-        $llamada = DB::table('llamadas')->insertGetId(['empresa_id' => $e, 'lead_id' => $lead, 'direccion' => 'saliente', 'numero' => '56911112222', 'estado' => 'terminada', 'inicio' => $viejo,
-            'grabacion_ref' => 'grab/2023/abc.wav', 'created_at' => $viejo, 'updated_at' => $viejo]);
-        $api = DB::table('api_registros')->insertGetId(['empresa_id' => $e, 'token_id' => 1, 'metodo' => 'GET', 'ruta' => 'api/v1/ventas', 'estado_http' => 200, 'duracion_ms' => 5, 'created_at' => $viejo]);
-
-        return compact('lead', 'conv', 'msg', 'nuevo', 'llamada', 'api');
+        return DB::table('api_registros')->insertGetId(['empresa_id' => $this->empresa->id, 'token_id' => 1, 'metodo' => 'GET', 'ruta' => 'api/v1/empresa', 'estado_http' => 200, 'duracion_ms' => 5, 'created_at' => now()->subYears(3)]);
     }
 
-    public function test_la_retencion_anonimiza_mensajes_prospectos_y_grabaciones_vencidas(): void
+    public function test_la_retencion_archiva_logs_de_api_vencidos_y_conserva_lo_contable(): void
     {
-        $d = $this->datosAntiguos();
+        $api = $this->logAntiguo();
+        $reciente = DB::table('api_registros')->insertGetId(['empresa_id' => $this->empresa->id, 'token_id' => 1, 'metodo' => 'GET', 'ruta' => 'api/v1/empresa', 'estado_http' => 200, 'duracion_ms' => 5, 'created_at' => now()]);
 
-        $hechas = app(Retencion::class)->aplicar();
+        $hechas = collect(app(Retencion::class)->aplicar());
         $this->tenant();
 
-        $lead = DB::table('leads')->find($d['lead']);
-        $this->assertSame(Retencion::ANONIMO, $lead->nombre);
-        $this->assertNull($lead->rut);
-        $this->assertNull($lead->email);
-        $this->assertSame(Retencion::TEXTO_RETIRADO, DB::table('wa_mensajes')->find($d['msg'])->cuerpo);
-        $this->assertSame('Mensaje reciente', DB::table('wa_mensajes')->find($d['nuevo'])->cuerpo, 'Lo vigente no se toca');
-        $this->assertNull(DB::table('llamadas')->find($d['llamada'])->grabacion_ref);
-        $this->assertNull(DB::table('api_registros')->find($d['api']), 'Log de API vencido se archiva y borra');
-
-        // Manifiesto de grabaciones para que la central purgue el audio, y archivo del log de API.
-        $grab = collect($hechas)->firstWhere('categoria', 'grabaciones');
-        Storage::disk('archivo')->assertExists($grab->archivo);
-        $this->assertStringContainsString('grab/2023/abc.wav', Storage::disk('archivo')->get($grab->archivo));
-        Storage::disk('archivo')->assertExists(collect($hechas)->firstWhere('categoria', 'logs_api')->archivo);
-
-        // La segunda pasada no encuentra nada más.
-        $otra = collect(app(Retencion::class)->aplicar());
-        $this->assertSame(0, $otra->where('empresa_id', $this->empresa->id)->sum('registros'));
+        $this->assertNull(DB::table('api_registros')->find($api), 'Log de API vencido se archiva y borra');
+        $this->assertNotNull(DB::table('api_registros')->find($reciente), 'Lo vigente no se toca');
+        Storage::disk('archivo')->assertExists($hechas->firstWhere('categoria', 'logs_api')->archivo);
+        $this->assertNull($hechas->firstWhere('empresa_id', $this->empresa->id), 'Lo contable de la empresa no vence');
     }
 
-    public function test_eliminar_borra_y_la_retencion_legal_suspende_todo(): void
+    public function test_la_retencion_legal_suspende_todo(): void
     {
-        $d = $this->datosAntiguos();
+        $api = $this->logAntiguo();
         $this->parametro('retencion.retencion_legal', true);
 
         $hechas = collect(app(Retencion::class)->aplicar());
         $this->tenant();
         $this->assertSame('suspendida', $hechas->firstWhere('empresa_id', $this->empresa->id)->accion);
-        $this->assertSame('Juana Pérez', DB::table('leads')->find($d['lead'])->nombre);
-        $this->assertNotNull(DB::table('wa_mensajes')->find($d['msg']));
-        $this->assertNotNull(DB::table('api_registros')->find($d['api']), 'Tampoco se borran sus logs de API');
-
-        $this->parametro('retencion.retencion_legal', false);
-        $this->parametro('retencion.accion_al_vencer', 'eliminar');
-        app(Retencion::class)->aplicar();
-        $this->tenant();
-        $this->assertNull(DB::table('wa_mensajes')->find($d['msg']));
-        $this->assertNotNull(DB::table('wa_mensajes')->find($d['nuevo']));
-        $this->assertSame(Retencion::ANONIMO, DB::table('leads')->find($d['lead'])->nombre, 'Prospectos se anonimizan, nunca se borran');
+        $this->assertNotNull(DB::table('api_registros')->find($api), 'Tampoco se borran sus logs de API');
     }
 
     public function test_uso_anomalo_de_api_emite_una_alerta_de_seguridad_sin_repetirla(): void
@@ -140,7 +103,7 @@ class OperacionContinuidadTest extends TestCase
         $anomalia = Alerta::where('codigo', 'api_anomalia')->firstOrFail();
         $this->assertSame('seguridad', $anomalia->tipo);
         $this->assertSame($this->empresa->id, $anomalia->empresa_id);
-        Notification::assertSentTo(new AnonymousNotifiable, AlertaSistema::class, fn ($n, $c, $notifiable) => in_array('seguridad@obramax.cl', (array) $notifiable->routes['mail'], true));
+        Notification::assertSentTo(new AnonymousNotifiable, AlertaSistema::class, fn ($n, $c, $notifiable) => in_array('jeviran@phoenixservice.cl', (array) $notifiable->routes['mail'], true));
 
         $this->assertSame([], array_filter(app(Vigilancia::class)->api()), 'La misma alerta no se repite dentro de la ventana');
     }
@@ -164,15 +127,15 @@ class OperacionContinuidadTest extends TestCase
 
     public function test_dar_permisos_a_un_rol_requiere_cuatro_ojos_y_quitar_rige_al_tiro(): void
     {
-        $rol = Rol::where('nombre', 'Cajera')->firstOrFail();
+        $rol = Rol::where('nombre', 'Aprobador de unidad')->firstOrFail();
         $antes = $rol->permisos()->pluck('clave')->all();
         $quitado = $antes[0];
-        $nuevo = 'compras.orden-de-compra.ver';
+        $nuevo = 'tesoreria.nominas-de-pago.ver';
         $this->assertNotContains($nuevo, $antes);
 
         $deseados = array_values(array_diff([...$antes, $nuevo], [$quitado]));
         $this->entrar($this->a)->put("/configuracion/roles/{$rol->id}", [
-            'nombre' => $rol->nombre, 'perfil_id' => $rol->perfil_id, 'activo' => true, 'permisos' => $deseados, 'motivo' => 'Apoyo en bodega',
+            'nombre' => $rol->nombre, 'perfil_id' => $rol->perfil_id, 'activo' => true, 'permisos' => $deseados, 'motivo' => 'Apoyo en tesorería',
         ])->assertRedirect()->assertSessionHas('exito', fn ($m) => str_contains($m, 'pendientes de aprobación'));
         $this->tenant();
 
@@ -242,26 +205,23 @@ class OperacionContinuidadTest extends TestCase
 
     public function test_alertas_operativas_y_panel(): void
     {
-        DB::table('folio_rangos')->insert(['empresa_id' => $this->empresa->id, 'tipo_dte' => 39, 'desde' => 1, 'hasta' => 100, 'siguiente' => 95, 'activo' => true, 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('integraciones')->insert(['empresa_id' => $this->empresa->id, 'tipo' => 'linkedin', 'activa' => true, 'salud' => 'caida', 'salud_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
         Artisan::call('operacion:vigilar');
         $this->tenant();
         $codigos = Alerta::pluck('codigo')->all();
-        foreach (['folios_por_agotarse', 'integracion_caida', 'respaldo_vencido', 'restauracion_vencida'] as $c) {
+        foreach (['respaldo_vencido', 'restauracion_vencida'] as $c) {
             $this->assertContains($c, $codigos);
         }
 
         $this->entrar($this->a)->get('/configuracion/operacion')->assertOk()
-            ->assertInertia(fn ($p) => $p->component('Configuracion/Operacion')->has('alertas', 4)->where('respaldos.respaldo_atrasado', true));
+            ->assertInertia(fn ($p) => $p->component('Configuracion/Operacion')->has('alertas', 2)->where('respaldos.respaldo_atrasado', true));
         $this->tenant();
-        $alerta = Alerta::where('codigo', 'folios_por_agotarse')->firstOrFail();
+        $alerta = Alerta::where('codigo', 'respaldo_vencido')->firstOrFail();
         $this->entrar($this->a)->post("/configuracion/operacion/alertas/{$alerta->id}/atender")->assertRedirect();
-        $this->tenant();
         $this->tenant();
         $this->assertNotNull($alerta->fresh()->atendida_at);
 
-        $cajera = $this->usuario($this->empresa, 'Cajera');
+        $cajera = $this->usuario($this->empresa, 'Aprobador de unidad');
         $this->entrar($cajera)->get('/configuracion/operacion')->assertForbidden();
         $this->tenant();
         $this->assertTrue(app(Rbac::class)->permite(User::find($this->a->id), 'configuracion.operacion.ver'));
@@ -270,7 +230,7 @@ class OperacionContinuidadTest extends TestCase
     public function test_comandos_de_instalacion_y_verificacion(): void
     {
         // Con empresas ya creadas la instalación inicial no se repite.
-        $this->artisan('sistema:instalar', ['--rut' => '76086428-5', '--razon-social' => 'X', '--nombre-fantasia' => 'X', '--admin-nombre' => 'X', '--admin-email' => 'x@obramax.cl'])->assertFailed();
+        $this->artisan('sistema:instalar', ['--rut' => '76086428-5', '--razon-social' => 'X', '--nombre-fantasia' => 'X', '--admin-nombre' => 'X', '--admin-email' => 'x@phoenixservice.cl'])->assertFailed();
 
         // En pruebas no es producción: la verificación debe fallar (y no romperse).
         $this->artisan('sistema:verificar-produccion')->assertFailed();
