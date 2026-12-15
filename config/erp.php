@@ -62,10 +62,10 @@ return [
             'nombre' => 'Tesorería',
             'icono' => 'caja',
             'submodulos' => [
-                'vencimientos' => ['nombre' => 'Vencimientos', 'acciones' => ['ver', 'exportar'], 'fase' => 4, 'ruta' => null],
-                'nominas-de-pago' => ['nombre' => 'Nóminas de pago', 'acciones' => [...$crud, 'aprobar'], 'fase' => 4, 'ruta' => null],
-                'cuentas-bancarias' => ['nombre' => 'Cuentas bancarias', 'acciones' => $crud, 'fase' => 4, 'ruta' => null],
-                'conciliacion-bancaria' => ['nombre' => 'Conciliación bancaria', 'acciones' => $crud, 'fase' => 4, 'ruta' => null],
+                'vencimientos' => ['nombre' => 'Vencimientos', 'acciones' => ['ver', 'exportar'], 'fase' => 4, 'ruta' => 'tesoreria.vencimientos'],
+                'nominas-de-pago' => ['nombre' => 'Nóminas de pago', 'acciones' => [...$crud, 'aprobar'], 'fase' => 4, 'ruta' => 'tesoreria.nominas'],
+                'cuentas-bancarias' => ['nombre' => 'Cuentas bancarias', 'acciones' => $crud, 'fase' => 4, 'ruta' => 'tesoreria.cuentas'],
+                'conciliacion-bancaria' => ['nombre' => 'Conciliación bancaria', 'acciones' => $crud, 'fase' => 4, 'ruta' => 'tesoreria.conciliacion'],
             ],
         ],
 

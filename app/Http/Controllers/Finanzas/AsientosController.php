@@ -159,7 +159,16 @@ class AsientosController extends Controller
             'documento_compra' => ($d = \App\Modules\Documentos\Models\DocumentoCompra::find($a->origen_id))
                 ? ['texto' => \App\Modules\Documentos\Models\DocumentoCompra::TIPOS[$d->tipo_dte]." N° {$d->folio}", 'url' => "/documentos/compras/{$d->id}"]
                 : ['texto' => 'Documento de compra', 'url' => null],
-            // Las fases siguientes agregan obligaciones y pagos.
+            'pago_historico' => ['texto' => 'Pago de la planilla', 'url' => "/documentos/compras/{$a->origen_id}"],
+            'obligacion' => ['texto' => 'Préstamo o leasing', 'url' => "/acreedores/obligaciones/{$a->origen_id}"],
+            'obligacion_cuota' => ($c = \App\Modules\Acreedores\Models\ObligacionCuota::find($a->origen_id))
+                ? ['texto' => "Cuota {$c->numero}", 'url' => "/acreedores/obligaciones/{$c->obligacion_id}"]
+                : ['texto' => 'Cuota', 'url' => null],
+            'boleta_honorarios' => ['texto' => 'Boleta de honorarios', 'url' => '/acreedores/honorarios'],
+            'nomina_pago' => ($n = \App\Modules\Tesoreria\Models\NominaPago::find($a->origen_id))
+                ? ['texto' => "Nómina de pago N° {$n->numero}", 'url' => "/tesoreria/nominas/{$n->id}"]
+                : ['texto' => 'Nómina de pago', 'url' => null],
+            'movimiento_bancario' => ['texto' => 'Movimiento de la cartola', 'url' => '/tesoreria/conciliacion?vista=conciliado'],
             default => null,
         };
     }

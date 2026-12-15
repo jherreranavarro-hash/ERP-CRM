@@ -86,6 +86,14 @@ La planilla tiene datos reales: no la subas al repositorio.
 
 Los documentos de la planilla no traen neto ni IVA: mientras no se cargue el RCV del mes, el IVA se estima en 19 % y el asiento lo indica.
 
+## 9. Tesorería
+
+- **Cuentas bancarias:** crea la cuenta corriente de pago a proveedores y lígala a su cuenta contable (Banco). Se muestra el saldo en libros.
+- **Vencimientos:** una sola agenda con facturas y notas contabilizadas, líquidos de honorarios, cuotas de préstamos y leasing, e impuestos. Resume lo vencido, los próximos 7 días y del día 8 al 30, y se exporta. Las cuotas e impuestos se pagan desde Acreedores; lo demás se marca para armar una nómina.
+- **Pagos que la planilla ya marcaba pagados:** el botón *Contabilizar pagos de la planilla* registra su asiento de pago (Proveedores contra Banco; los neteados contra la cuenta por cobrar a relacionadas). Solo toma documentos ya contabilizados y no repite.
+- **Nóminas de pago:** elige documentos en Vencimientos → *Armar nómina*. Las notas de crédito se descuentan del mismo proveedor. Hasta el monto de *Aprobaciones → Pago a proveedor sin segunda aprobación* (5.000.000) puede aprobarla quien la armó; sobre ese monto, otra persona. Aprobada, descarga el *Archivo para el banco* (CSV, un pago por beneficiario) y cuando el banco la ejecute márcala pagada: se registra el asiento y los documentos quedan pagados. Anular una nómina no pagada devuelve sus documentos a pendientes.
+- **Conciliación bancaria:** carga la cartola (CSV o Excel con columnas Fecha, Descripción, N° documento, Cargos y Abonos, o Monto, y Saldo). Recargarla no duplica movimientos. Lo que calza en monto con un único asiento del banco dentro de los días de tolerancia (mantenedor, 3 por defecto) se concilia solo; para el resto se elige el asiento, se registra uno nuevo (comisiones, intereses) o se ignora. Se ve la diferencia entre el saldo de la cartola y el de libros.
+
 ## Qué corre adentro
 
 `app` (la aplicación web), `db` (PostgreSQL 16 con seguridad por empresa), `redis` (sesiones, caché y colas), `cola` (tareas en segundo plano: correos, importaciones, reportes) y `programador` (tareas programadas).

@@ -23,6 +23,8 @@ use App\Http\Controllers\Configuracion\TercerosController;
 use App\Http\Controllers\Documentos\BandejasController;
 use App\Http\Controllers\Documentos\DocumentosController;
 use App\Http\Controllers\Documentos\RegistroComprasController;
+use App\Http\Controllers\Tesoreria\ConciliacionController;
+use App\Http\Controllers\Tesoreria\TesoreriaController;
 use Illuminate\Support\Facades\Route;
 
 // Alta de usuarios: solo por invitación (no hay /register).
@@ -153,6 +155,32 @@ Route::middleware('auth')->group(function () {
         Route::post('impuestos/f29', [ImpuestosController::class, 'f29'])->middleware('permiso:acreedores.impuestos.crear')->name('impuestos.f29');
         Route::post('impuestos/{obligacion}/pagar', [ImpuestosController::class, 'pagar'])->middleware('permiso:acreedores.impuestos.editar')->name('impuestos.pagar');
         Route::delete('impuestos/{obligacion}', [ImpuestosController::class, 'destroy'])->middleware('permiso:acreedores.impuestos.eliminar')->name('impuestos.destroy');
+    });
+
+    // Tesorería: cuentas bancarias, vencimientos, nóminas de pago y conciliación
+    Route::prefix('tesoreria')->name('tesoreria.')->group(function () {
+        Route::get('cuentas-bancarias', [TesoreriaController::class, 'cuentas'])->middleware('permiso:tesoreria.cuentas-bancarias.ver')->name('cuentas');
+        Route::post('cuentas-bancarias', [TesoreriaController::class, 'guardarCuenta'])->middleware('permiso:tesoreria.cuentas-bancarias.crear')->name('cuentas.store');
+        Route::put('cuentas-bancarias/{cuenta}', [TesoreriaController::class, 'guardarCuenta'])->middleware('permiso:tesoreria.cuentas-bancarias.editar')->name('cuentas.update');
+
+        Route::get('vencimientos', [TesoreriaController::class, 'vencimientos'])->middleware('permiso:tesoreria.vencimientos.ver')->name('vencimientos');
+        Route::post('pagos-historicos', [TesoreriaController::class, 'historicos'])->middleware('permiso:tesoreria.nominas-de-pago.crear')->name('historicos');
+
+        Route::get('nominas', [TesoreriaController::class, 'nominas'])->middleware('permiso:tesoreria.nominas-de-pago.ver')->name('nominas');
+        Route::post('nominas', [TesoreriaController::class, 'crearNomina'])->middleware('permiso:tesoreria.nominas-de-pago.crear')->name('nominas.store');
+        Route::get('nominas/{nomina}', [TesoreriaController::class, 'nomina'])->middleware('permiso:tesoreria.nominas-de-pago.ver')->name('nominas.show');
+        Route::post('nominas/{nomina}/aprobar', [TesoreriaController::class, 'aprobarNomina'])->middleware('permiso:tesoreria.nominas-de-pago.aprobar')->name('nominas.aprobar');
+        Route::post('nominas/{nomina}/pagar', [TesoreriaController::class, 'pagarNomina'])->middleware('permiso:tesoreria.nominas-de-pago.editar')->name('nominas.pagar');
+        Route::post('nominas/{nomina}/anular', [TesoreriaController::class, 'anularNomina'])->middleware('permiso:tesoreria.nominas-de-pago.eliminar')->name('nominas.anular');
+        Route::get('nominas/{nomina}/archivo', [TesoreriaController::class, 'archivoBanco'])->middleware('permiso:tesoreria.nominas-de-pago.exportar')->name('nominas.archivo');
+
+        Route::get('conciliacion', [ConciliacionController::class, 'index'])->middleware('permiso:tesoreria.conciliacion-bancaria.ver')->name('conciliacion');
+        Route::post('conciliacion/importar', [ConciliacionController::class, 'importar'])->middleware(['permiso:tesoreria.conciliacion-bancaria.crear', 'throttle:10,1'])->name('conciliacion.importar');
+        Route::post('conciliacion/automatica', [ConciliacionController::class, 'automatica'])->middleware('permiso:tesoreria.conciliacion-bancaria.editar')->name('conciliacion.automatica');
+        Route::post('movimientos/{movimiento}/conciliar', [ConciliacionController::class, 'conciliar'])->middleware('permiso:tesoreria.conciliacion-bancaria.editar')->name('movimientos.conciliar');
+        Route::post('movimientos/{movimiento}/registrar', [ConciliacionController::class, 'registrar'])->middleware('permiso:tesoreria.conciliacion-bancaria.crear')->name('movimientos.registrar');
+        Route::post('movimientos/{movimiento}/ignorar', [ConciliacionController::class, 'ignorar'])->middleware('permiso:tesoreria.conciliacion-bancaria.editar')->name('movimientos.ignorar');
+        Route::post('movimientos/{movimiento}/deshacer', [ConciliacionController::class, 'deshacer'])->middleware('permiso:tesoreria.conciliacion-bancaria.eliminar')->name('movimientos.deshacer');
     });
 
     // Contabilidad: unidades de negocio, centros de costo, plan de cuentas, asientos y balances
