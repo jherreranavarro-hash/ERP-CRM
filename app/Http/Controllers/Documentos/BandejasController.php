@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Documentos;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Parametros\Parametros;
 use App\Modules\Documentos\Imputacion;
+use App\Modules\Documentos\LibroCompras;
 use App\Modules\Documentos\Models\DocumentoCompra;
 use App\Modules\Finanzas\Models\CentroCosto;
 use App\Modules\Finanzas\Models\CuentaContable;
@@ -95,25 +96,7 @@ class BandejasController extends Controller
     public function libro(Request $request)
     {
         $mes = preg_match('/^\d{4}-\d{2}$/', (string) $request->input('mes')) ? $request->input('mes') : now()->format('Y-m');
-        $q = DocumentoCompra::query()->with('tercero:id,rut,razon_social')
-            ->where('estado_pago', '!=', 'nulo')->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)
-            ->whereRaw("to_char(coalesce(fecha_recepcion, fecha_emision), 'YYYY-MM') = ?", [$mes])
-            ->orderBy('tipo_dte')->orderBy('fecha_emision')->orderBy('folio');
-        $filas = $q->get()->map(function (DocumentoCompra $d) {
-            $s = $d->signo();
-            $est = $d->montosEstimados();
-
-            return [
-                'id' => $d->id, 'tipo_dte' => $d->tipo_dte, 'tipo' => DocumentoCompra::TIPOS[$d->tipo_dte], 'folio' => $d->folio,
-                'fecha' => $d->fecha_emision?->format('Y-m-d'), 'rut' => $d->tercero?->rut, 'razon_social' => $d->tercero?->razon_social,
-                'exento' => $s * ($est ? ($d->ivaCredito() ? 0 : $d->monto_total) : (int) $d->monto_exento),
-                'neto' => $s * ($est ? ($d->ivaCredito() ? $d->costo() : 0) : (int) $d->monto_neto),
-                'iva' => $s * $d->ivaCredito(),
-                'iva_no_recuperable' => $s * (int) $d->iva_no_recuperable,
-                'total' => $s * $d->monto_total,
-                'estimado' => $est, 'en_rcv' => $d->en_rcv,
-            ];
-        });
+        $filas = app(LibroCompras::class)->filas($mes);
 
         if ($request->boolean('exportar')) {
             abort_unless($request->user()->tienePermiso('documentos.libro-de-compras.exportar'), 403);

@@ -78,6 +78,12 @@ La planilla tiene datos reales: no la subas al repositorio.
 - **Aceptar o reclamar:** documentos con recepción en el SII de los últimos 8 días. La conexión con el SII está simulada.
 - **Libro de compras:** por mes de recepción (o emisión si aún no está en el RCV), con exportación.
 
+## 8. Acreedores
+
+- **Préstamos y leasing:** registra capital, tasa mensual, cuotas y fecha de la primera cuota; la tabla de cuotas (cuota fija) se ve antes de guardar. Otra persona aprueba el alta y se contabiliza el desembolso (préstamo: Banco contra Préstamos por pagar; leasing: Activo fijo contra Leasing por pagar). Cada cuota se paga en orden y genera su asiento: capital, interés al centro de costo, IVA del leasing y Banco. La última cuota pagada se puede reversar.
+- **Boletas de honorarios:** retención con la tasa del mantenedor tributario (15,25 % en 2026). Se registran a mano o se carga el informe de boletas recibidas del SII (CSV o Excel). Asiento: gasto bruto al centro, retención por pagar y líquido por pagar.
+- **Impuestos y cotizaciones:** propuesta de F29 con el IVA crédito del libro de compras y la retención de honorarios; el IVA débito, el remanente y la base del PPM se ingresan. Vencimientos sugeridos: F29 el día 20 y cotizaciones el 13 del mes siguiente (mantenedor tributario). Marcar pagado no genera asiento: la centralización va en el cierre mensual.
+
 Los documentos de la planilla no traen neto ni IVA: mientras no se cargue el RCV del mes, el IVA se estima en 19 % y el asiento lo indica.
 
 ## Qué corre adentro

@@ -34,7 +34,7 @@ class Contabilidad
         ['1.1.05', 'Anticipos a proveedores', 'activo', 'anticipos_proveedores'],
         ['1.1.06', 'Cuentas por cobrar a empresas relacionadas', 'activo', 'relacionadas_cobrar'],
         ['1.1.07', 'PPM', 'activo', 'ppm'],
-        ['1.2.01', 'Activo fijo', 'activo', null],
+        ['1.2.01', 'Activo fijo', 'activo', 'activo_fijo'],
         ['2.1.01', 'Proveedores', 'pasivo', 'proveedores'],
         ['2.1.02', 'IVA débito fiscal', 'pasivo', 'iva_debito'],
         ['2.1.03', 'Retención de honorarios por pagar', 'pasivo', 'retencion_honorarios'],
@@ -79,6 +79,9 @@ class Contabilidad
             foreach (self::PLAN as [$codigo, $nombre, $tipo, $clave]) {
                 if ($nuevo || ($clave && ! in_array($clave, $hay, true) && ! in_array($codigo, $codigos, true))) {
                     CuentaContable::create(compact('codigo', 'nombre', 'tipo', 'clave') + ['exige_centro_costo' => $tipo === 'gasto']);
+                } elseif ($clave && ! in_array($clave, $hay, true)) {
+                    // La cuenta ya existe con el mismo código pero sin clave (planes anteriores): se le asigna.
+                    CuentaContable::where('codigo', $codigo)->whereNull('clave')->where('tipo', $tipo)->update(['clave' => $clave]);
                 }
             }
         });
@@ -141,9 +144,18 @@ class Contabilidad
 
         return DB::transaction(function () use ($f, $glosa, $lineas, $user, $tipo, $origen, $revierte, $debe) {
             DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['asientos:'.$this->tenancy->id()]);
+            $version = 1;
+            if ($tipo === 'automatico' && $origen) {
+                // Un origen vuelve a contabilizarse solo si su asiento anterior está revertido.
+                $previo = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => $origen[0], 'origen_id' => $origen[1]])->orderByDesc('origen_version')->first();
+                if ($previo && ! Asiento::where('revierte_id', $previo->id)->exists()) {
+                    throw ValidationException::withMessages(['asiento' => "Este registro ya está contabilizado en el asiento N° {$previo->numero}."]);
+                }
+                $version = $previo ? $previo->origen_version + 1 : 1;
+            }
             $a = Asiento::create([
                 'numero' => (int) Asiento::max('numero') + 1, 'fecha' => $f->toDateString(), 'glosa' => mb_substr($glosa, 0, 200), 'tipo' => $tipo,
-                'origen_tipo' => $origen[0] ?? null, 'origen_id' => $origen[1] ?? null, 'revierte_id' => $revierte, 'total' => $debe, 'creado_por' => $user->id,
+                'origen_tipo' => $origen[0] ?? null, 'origen_id' => $origen[1] ?? null, 'origen_version' => $version, 'revierte_id' => $revierte, 'total' => $debe, 'creado_por' => $user->id,
             ]);
             foreach ($lineas as $l) {
                 $a->lineas()->create([
@@ -166,8 +178,8 @@ class Contabilidad
      */
     public function automatico(string $origenTipo, int $origenId, string $fecha, string $glosa, array $lineas, User $user, ?int $centroCostoId = null): ?Asiento
     {
-        $existente = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => $origenTipo, 'origen_id' => $origenId])->first();
-        if ($existente) {
+        $existente = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => $origenTipo, 'origen_id' => $origenId])->orderByDesc('origen_version')->first();
+        if ($existente && ! Asiento::where('revierte_id', $existente->id)->exists()) {
             return $existente;
         }
         // Compensa claves repetidas y descarta las que quedan en cero.
@@ -212,7 +224,7 @@ class Contabilidad
     /** Revierte el asiento automático de un origen, si existe y no está revertido. */
     public function revertirOrigen(string $origenTipo, int $origenId, User $user, string $motivo): ?Asiento
     {
-        $a = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => $origenTipo, 'origen_id' => $origenId])->first();
+        $a = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => $origenTipo, 'origen_id' => $origenId])->orderByDesc('origen_version')->first();
         if (! $a || Asiento::where('revierte_id', $a->id)->exists()) {
             return null;
         }

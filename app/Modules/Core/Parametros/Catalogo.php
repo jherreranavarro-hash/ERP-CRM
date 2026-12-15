@@ -212,6 +212,9 @@ class Catalogo
                 'parametros' => [
                     'tributario.tasa_iva' => ['etiqueta' => 'Tasa de IVA', 'tipo' => 'porcentaje', 'inicial' => 19, 'min' => 0, 'max' => 100, 'unidad' => '%', 'alcances' => self::G],
                     'tributario.retencion_honorarios_pct' => ['etiqueta' => 'Retención de boletas de honorarios', 'tipo' => 'porcentaje', 'inicial' => 15.25, 'min' => 0, 'max' => 30, 'unidad' => '%', 'alcances' => self::G],
+                    'tributario.ppm_pct' => ['etiqueta' => 'Tasa de PPM sobre ingresos netos', 'tipo' => 'porcentaje', 'inicial' => 0.25, 'min' => 0, 'max' => 30, 'unidad' => '%', 'alcances' => self::GE],
+                    'tributario.dia_vencimiento_f29' => ['etiqueta' => 'Día de vencimiento del F29 (mes siguiente)', 'tipo' => 'entero', 'inicial' => 20, 'min' => 1, 'max' => 28, 'alcances' => self::GE],
+                    'tributario.dia_vencimiento_cotizaciones' => ['etiqueta' => 'Día de vencimiento de cotizaciones (mes siguiente)', 'tipo' => 'entero', 'inicial' => 13, 'min' => 1, 'max' => 28, 'alcances' => self::GE],
                     'tributario.rut_generico' => ['etiqueta' => 'RUT genérico bloqueado en factura', 'tipo' => 'texto', 'inicial' => '66666666-6', 'alcances' => self::G],
                     'tributario.max_lineas' => ['etiqueta' => 'Máximo de líneas por documento', 'tipo' => 'entero', 'inicial' => 60, 'min' => 1, 'max' => 60, 'alcances' => self::G],
                 ],

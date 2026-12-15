@@ -16,6 +16,9 @@ use App\Http\Controllers\InicioController;
 use App\Http\Controllers\InvitacionController;
 use App\Http\Controllers\PendienteController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\Acreedores\HonorariosController;
+use App\Http\Controllers\Acreedores\ImpuestosController;
+use App\Http\Controllers\Acreedores\ObligacionesController;
 use App\Http\Controllers\Configuracion\TercerosController;
 use App\Http\Controllers\Documentos\BandejasController;
 use App\Http\Controllers\Documentos\DocumentosController;
@@ -126,6 +129,30 @@ Route::middleware('auth')->group(function () {
         Route::post('por-imputar/masivo', [BandejasController::class, 'masivo'])->middleware('permiso:documentos.por-imputar.editar')->name('por-imputar.masivo');
         Route::get('reclamos', [BandejasController::class, 'reclamos'])->middleware('permiso:documentos.reclamos-sii.ver')->name('reclamos');
         Route::get('libro-de-compras', [BandejasController::class, 'libro'])->middleware('permiso:documentos.libro-de-compras.ver')->name('libro');
+    });
+
+    // Acreedores: préstamos y leasing, boletas de honorarios, impuestos y cotizaciones
+    Route::prefix('acreedores')->name('acreedores.')->group(function () {
+        Route::get('obligaciones', [ObligacionesController::class, 'index'])->middleware('permiso:acreedores.obligaciones.ver')->name('obligaciones');
+        Route::post('obligaciones/simular', [ObligacionesController::class, 'simular'])->middleware('permiso:acreedores.obligaciones.crear')->name('obligaciones.simular');
+        Route::post('obligaciones', [ObligacionesController::class, 'store'])->middleware('permiso:acreedores.obligaciones.crear')->name('obligaciones.store');
+        Route::get('obligaciones/{obligacion}', [ObligacionesController::class, 'show'])->middleware('permiso:acreedores.obligaciones.ver')->name('obligaciones.show');
+        Route::post('obligaciones/{obligacion}/aprobar', [ObligacionesController::class, 'aprobar'])->middleware('permiso:acreedores.obligaciones.aprobar')->name('obligaciones.aprobar');
+        Route::post('obligaciones/{obligacion}/anular', [ObligacionesController::class, 'anular'])->middleware('permiso:acreedores.obligaciones.eliminar')->name('obligaciones.anular');
+        Route::post('cuotas/{cuota}/pagar', [ObligacionesController::class, 'pagarCuota'])->middleware('permiso:acreedores.obligaciones.editar')->name('cuotas.pagar');
+        Route::post('cuotas/{cuota}/reversar', [ObligacionesController::class, 'reversarCuota'])->middleware('permiso:acreedores.obligaciones.eliminar')->name('cuotas.reversar');
+
+        Route::get('honorarios', [HonorariosController::class, 'index'])->middleware('permiso:acreedores.honorarios.ver')->name('honorarios');
+        Route::post('honorarios', [HonorariosController::class, 'store'])->middleware('permiso:acreedores.honorarios.crear')->name('honorarios.store');
+        Route::post('honorarios/importar', [HonorariosController::class, 'importar'])->middleware(['permiso:acreedores.honorarios.crear', 'throttle:10,1'])->name('honorarios.importar');
+        Route::post('honorarios/{boleta}/aprobar', [HonorariosController::class, 'aprobar'])->middleware('permiso:acreedores.honorarios.aprobar')->name('honorarios.aprobar');
+        Route::post('honorarios/{boleta}/anular', [HonorariosController::class, 'anular'])->middleware('permiso:acreedores.honorarios.eliminar')->name('honorarios.anular');
+
+        Route::get('impuestos', [ImpuestosController::class, 'index'])->middleware('permiso:acreedores.impuestos.ver')->name('impuestos');
+        Route::post('impuestos', [ImpuestosController::class, 'store'])->middleware('permiso:acreedores.impuestos.crear')->name('impuestos.store');
+        Route::post('impuestos/f29', [ImpuestosController::class, 'f29'])->middleware('permiso:acreedores.impuestos.crear')->name('impuestos.f29');
+        Route::post('impuestos/{obligacion}/pagar', [ImpuestosController::class, 'pagar'])->middleware('permiso:acreedores.impuestos.editar')->name('impuestos.pagar');
+        Route::delete('impuestos/{obligacion}', [ImpuestosController::class, 'destroy'])->middleware('permiso:acreedores.impuestos.eliminar')->name('impuestos.destroy');
     });
 
     // Contabilidad: unidades de negocio, centros de costo, plan de cuentas, asientos y balances

@@ -211,6 +211,12 @@ class DocumentosSiiTest extends TestCase
             $this->assertSame('pendiente', $d->fresh()->estado_imputacion);
         });
         $this->assertSame(0, $this->saldo('proveedores'));
+
+        // Se puede volver a contabilizar después de anular (nueva versión del asiento del mismo origen).
+        $this->en(fn () => $imp->imputar($d->fresh(), [['cuenta_id' => $gastos, 'centro_costo_id' => $this->adm->id, 'monto' => 100000]], $this->contador));
+        $this->assertSame(119000, $this->saldo('proveedores'));
+        $this->assertSame(100000, $this->saldo('gastos_generales', $this->adm->id));
+        $this->assertSame(2, $this->en(fn () => Asiento::where(['tipo' => 'automatico', 'origen_tipo' => 'documento_compra', 'origen_id' => $d->id])->max('origen_version')));
     }
 
     public function test_sobre_umbral_exige_segunda_persona_y_nota_de_credito_va_al_reves(): void

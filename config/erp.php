@@ -52,9 +52,9 @@ return [
             'nombre' => 'Acreedores',
             'icono' => 'compras',
             'submodulos' => [
-                'obligaciones' => ['nombre' => 'Préstamos y leasing', 'acciones' => [...$crud, 'aprobar'], 'fase' => 3, 'ruta' => null],
-                'honorarios' => ['nombre' => 'Boletas de honorarios', 'acciones' => [...$crud, 'aprobar'], 'fase' => 3, 'ruta' => null],
-                'impuestos' => ['nombre' => 'Impuestos y cotizaciones', 'acciones' => $crud, 'fase' => 3, 'ruta' => null],
+                'obligaciones' => ['nombre' => 'Préstamos y leasing', 'acciones' => [...$crud, 'aprobar'], 'fase' => 3, 'ruta' => 'acreedores.obligaciones'],
+                'honorarios' => ['nombre' => 'Boletas de honorarios', 'acciones' => [...$crud, 'aprobar'], 'fase' => 3, 'ruta' => 'acreedores.honorarios'],
+                'impuestos' => ['nombre' => 'Impuestos y cotizaciones', 'acciones' => $crud, 'fase' => 3, 'ruta' => 'acreedores.impuestos'],
             ],
         ],
 
