@@ -1,6 +1,6 @@
 # Despliegue en producción
 
-Guía para instalar el ERP + CRM en un servidor propio, conectar las credenciales reales y
+Guía para instalar el ERP financiero en un servidor propio, conectar las credenciales reales y
 dejar la operación (colas, respaldos, alertas y retención) funcionando. Todo lo que aquí
 aparece como `erp.ejemplo.cl` o `/var/www/erp` es un ejemplo: reemplázalo por lo tuyo.
 
@@ -16,7 +16,6 @@ aparece como `erp.ejemplo.cl` o `/var/www/erp` es un ejemplo: reemplázalo por l
 | Servidor de aplicación | Ubuntu 24.04, 4 vCPU, 8 GB RAM | nginx + PHP 8.3-FPM, Node 22 solo para compilar |
 | Base de datos | PostgreSQL 16 (administrado o propio) | Discos y respaldos separados del servidor de app |
 | Caché, sesiones y colas | Redis 7 con contraseña | Solo escucha en red privada |
-| Tiempo real | Laravel Reverb (proceso en el mismo servidor) | nginx lo publica en `wss://…/app` |
 | Respaldo externo | Bucket S3 compatible con versionado | Copia de los `pg_dump` y del archivo de retención |
 
 Con más carga: separa la base de datos, sube los workers de cola a un segundo servidor
@@ -95,8 +94,8 @@ Los archivos de ejemplo están en [`deploy/`](../deploy):
 
 | Archivo | Destino | Qué hace |
 |---|---|---|
-| `nginx.conf` | `/etc/nginx/sites-available/erp` | HTTPS, PHP-FPM y proxy de Reverb en `/app` |
-| `supervisor.conf` | `/etc/supervisor/conf.d/erp.conf` | Worker dedicado a DTE, workers generales con prioridad `dte > caja > correo > default > reportes`, y Reverb |
+| `nginx.conf` | `/etc/nginx/sites-available/erp` | HTTPS y PHP-FPM |
+| `supervisor.conf` | `/etc/supervisor/conf.d/erp.conf` | Workers de cola con prioridad `correo > importaciones > default > reportes` |
 | `crontab` | `crontab -u erp deploy/crontab` | Planificador cada minuto, respaldo diario y prueba de restauración mensual |
 | `respaldo.sh` | cron | `pg_dump` comprimido, verificación, cifrado y copia opcional a S3, retención local, registro en el panel |
 | `probar-restauracion.sh` | cron | Restaura el último respaldo en una base temporal, verifica tablas clave y registra el resultado |
@@ -112,9 +111,7 @@ El planificador de Laravel (`schedule:run`) se encarga de:
 
 | Tarea | Frecuencia |
 |---|---|
-| `dte:reintentar` (reenvía al SII lo que quedó con error) | cada 15 min |
-| `integraciones:sincronizar` (Meta Ads, LinkedIn, plantillas de WhatsApp) | 1 h / 5 min / 15 min |
-| `operacion:vigilar` (API anómala, folios, integraciones caídas, respaldos atrasados) | cada hora |
+| `operacion:vigilar` (API anómala, respaldos atrasados) | cada hora |
 | `datos:aplicar-retencion` (política de retención por empresa) | diario 02:30 |
 | `usuarios:desactivar-inactivos` | diario 03:00 |
 
@@ -139,58 +136,24 @@ dice el mantenedor "Respaldos y continuidad", se emite una alerta de seguridad p
 
 ## 5. Secretos y credenciales reales
 
-Hay dos lugares, y nunca un tercero:
+Los secretos viven solo en el **`.env` del servidor**, con valores copiados desde el gestor de
+secretos. Esta versión no tiene integraciones con proveedores externos: el SII se carga por archivo
+y no hay tokens que guardar en la app.
 
-1. **`.env` del servidor** (valores desde el gestor de secretos): lo que la app necesita para
-   arrancar y lo que validan los webhooks.
-2. **Configuración → Integraciones** (en la app): tokens y claves de cada proveedor. Se guardan
-   cifrados con `APP_KEY`, nunca se vuelven a mostrar (solo se reemplazan), nunca se envían al
-   navegador y se avisa cuando cumplen el plazo de rotación.
-
-| Variable / ficha | Dónde | Quién la entrega |
+| Variable | Dónde | Quién la entrega |
 |---|---|---|
 | `APP_KEY` | `.env` | Se genera una vez. Respáldala en el gestor: sin ella no se leen los secretos cifrados |
 | `DB_PASSWORD`, `DB_OWNER_PASSWORD` | `.env` | Las define quien crea los roles |
 | `REDIS_PASSWORD` | `.env` | Administrador de Redis |
 | `MAIL_*` | `.env` | Proveedor de correo transaccional (SMTP) |
 | `CONFIG_EXPORT_KEY` | `.env` | Generar al azar, **distinta** por ambiente |
-| `REVERB_APP_ID/KEY/SECRET` | `.env` | `php artisan reverb:install` |
-| `PBX_WEBHOOK_SECRET` | `.env` | Lo comparten la app y el servicio puente de la central |
-| `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | `.env` | App de Meta (secreto de la app) y un texto al azar que también se pone en Meta |
-| Token de WhatsApp Business, `phone_number_id` | Integraciones → WhatsApp | Meta Business Manager (usuario de sistema) |
-| Token de Meta Ads, ID de cuenta publicitaria | Integraciones → Meta Ads | Meta Business Manager, permiso `ads_read` y `leads_retrieval` |
-| Token de LinkedIn, ID de organización | Integraciones → LinkedIn | Programa de partners de LinkedIn |
-| Credenciales del proveedor DTE, RUT emisor | Integraciones → DTE | Proveedor de facturación electrónica acreditado ante el SII |
-| Usuario de servicio AMI/ARI de la central | Configuración → Telefonía → Proveedores IP | Administrador de la central |
-| Clave del proveedor de IA | Integraciones → IA | Proveedor elegido (con acuerdo de retención de datos) |
-| Clave del proveedor de mapas | Integraciones → Mapas | Proveedor elegido |
 | `AWS_*`, `ARCHIVO_BUCKET` | `.env` | Solo si el archivo de retención va a S3 |
 
-### Integraciones reales
+### Documentos del SII
 
-Cada integración está detrás de una interfaz con una implementación simulada que tiene el mismo
-contrato (las pruebas corren contra ella). Para conectar un proveedor real:
-
-1. Implementa la interfaz en una clase nueva, por ejemplo
-   `App\Modules\Integraciones\Whatsapp\WhatsappCloud implements Whatsapp`, leyendo URL, token y
-   reintentos desde la ficha `Integracion` (nunca desde el `.env`).
-2. Pon el nombre de la clase en la variable correspondiente del `.env`
-   (`INTEGRACION_WHATSAPP=App\Modules\Integraciones\Whatsapp\WhatsappCloud`) y despliega.
-3. Completa la ficha en **Configuración → Integraciones**, en ambiente **certificación** primero,
-   y usa **Probar**. Cuando responda, cambia a **producción**.
-
-| Interfaz | Variable | Webhook a registrar en el proveedor |
-|---|---|---|
-| `Facturacion\Sii\ProveedorDTE` | `INTEGRACION_DTE` | — (la app consulta el estado y reintenta) |
-| `ContactCenter\Telefonia\Pbx` | `INTEGRACION_PBX` | `POST https://erp.ejemplo.cl/api/pbx/eventos` firmado con HMAC |
-| `Integraciones\Whatsapp\Whatsapp` | `INTEGRACION_WHATSAPP` | `https://erp.ejemplo.cl/api/whatsapp/webhook` |
-| `Integraciones\MetaAds\MetaAds` | `INTEGRACION_META_ADS` | — (sincronización cada hora) |
-| `Integraciones\Linkedin\Linkedin` | `INTEGRACION_LINKEDIN` | — (sincronización cada 5 min) |
-| `Integraciones\Ia\AsistenteIa` | `INTEGRACION_IA` | — |
-| `Integraciones\Mapas\Mapas` | `INTEGRACION_MAPAS` | — |
-| `RRHH\Integraciones\FirmaElectronica` | `INTEGRACION_FIRMA` | según proveedor |
-
-`php artisan sistema:verificar-produccion` muestra qué integraciones siguen simuladas.
+En esta versión el Registro de Compras y los XML de DTE se cargan como archivo desde el sistema (fase 2);
+no hay credenciales del SII que configurar. La descarga automática con certificado digital queda
+simulada para conectarla después.
 
 ## 6. Verificación antes de abrir
 
@@ -199,10 +162,9 @@ sudo -u erp php artisan sistema:verificar-produccion
 ```
 
 Revisa: `APP_ENV=production`, debug apagado (además, la app lo fuerza a `false` en producción),
-`APP_KEY`, `https`, cookies seguras y cifradas, cola y caché en Redis, correo real, Reverb,
+`APP_KEY`, `https`, cookies seguras y cifradas, cola y caché en Redis, correo real,
 frontend compilado, que la app **no** use el rol dueño ni uno con `BYPASSRLS`, que toda tabla
-con `empresa_id` tenga RLS, que exista un SuperAdmin con 2FA, que haya respaldos registrados y
-qué integraciones siguen simuladas. Termina con código 1 si hay errores, para cortar un pipeline.
+con `empresa_id` tenga RLS, que exista un SuperAdmin con 2FA y que haya respaldos registrados. Termina con código 1 si hay errores, para cortar un pipeline.
 
 Lista manual complementaria:
 
@@ -212,11 +174,14 @@ Lista manual complementaria:
 - [ ] Ingreso con 2FA del primer SuperAdmin; segundo SuperAdmin aprobado por el primero.
 - [ ] Parámetros revisados en **Configuración → Parámetros del Sistema**, en especial
       "Notificaciones y alertas" (destinatarios reales de seguridad y operación).
-- [ ] Folios (CAF) cargados por tipo de documento en ambiente de certificación del SII.
+- [ ] Plan de cuentas y centros de costo reales cargados en cada sociedad.
+- [ ] *Inicio de la contabilidad en este sistema* = `2027-01-01` en cada sociedad (Parámetros →
+      Contabilidad y tesorería; lo aprueba otra persona). Los documentos de 2026 entran como saldo
+      inicial de proveedores en el cierre de enero 2027 y se pagan desde Vencimientos.
 - [ ] Un respaldo y una prueba de restauración en verde en **Operación y continuidad**.
 - [ ] `supervisorctl status` con los tres programas en `RUNNING`.
-- [ ] El panel de alertas recibe una alerta de prueba (por ejemplo, desactivando una integración
-      activa y corriendo `php artisan operacion:vigilar`).
+- [ ] El panel de alertas recibe una alerta de prueba (por ejemplo, con `php artisan operacion:vigilar`
+      después de dejar pasar el plazo del último respaldo).
 - [ ] La API pública queda cerrada a terceros hasta pasar una revisión de seguridad externa
       (criterio de aceptación 4): no emitas tokens a terceros antes de eso.
 
@@ -231,11 +196,11 @@ Lista manual complementaria:
   se repite dentro de su ventana (24 h por defecto).
 - **Retención de datos:** corre cada madrugada según el mantenedor "Retención de datos". La
   acción al vencer puede ser archivar (JSONL en el disco `archivo` y borrar), anonimizar o
-  eliminar. Los prospectos siempre se anonimizan. La **retención legal** de una empresa suspende
+  eliminar. La **retención legal** de una empresa suspende
   todos sus borrados. La auditoría y los documentos tributarios no se borran desde la app (mínimo
   6 años); si alguna vez corresponde purgarlos, lo hace el DBA con el rol dueño.
-- **Rotación de secretos:** reemplaza el valor en el gestor y en la ficha de la integración; la
-  app avisa cuando un secreto cumple el plazo configurado.
+- **Rotación de secretos:** reemplaza el valor en el gestor y en el `.env`, y reinicia los servicios
+  (`php artisan optimize` y `supervisorctl restart all`).
 - **Restaurar de verdad:** `pg_restore --clean --no-owner -d erp <archivo>` con la app en modo
   mantenimiento (`php artisan down`), luego `php artisan migrate --database=pgsql_owner --force`
   si el respaldo es de una versión anterior, y `php artisan up`.

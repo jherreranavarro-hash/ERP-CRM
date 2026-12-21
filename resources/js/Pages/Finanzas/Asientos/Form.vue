@@ -6,7 +6,7 @@ import Campo from '@/Components/Campo.vue';
 import Icono from '@/Components/Icono.vue';
 import { pesos } from '@/lib/formato';
 
-defineProps<{ cuentas: { id: number; codigo: string; nombre: string; tipo: string }[]; centros: { id: number; codigo: string; nombre: string }[] }>();
+defineProps<{ cuentas: { id: number; codigo: string; nombre: string; tipo: string; exige_centro_costo: boolean }[]; centros: { id: number; codigo: string; nombre: string; unidad: string | null }[] }>();
 interface Linea { cuenta_id: number | null; centro_costo_id: number | null; debe: number | null; haber: number | null; glosa: string }
 const vacia = (): Linea => ({ cuenta_id: null, centro_costo_id: null, debe: null, haber: null, glosa: '' });
 const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });

@@ -2,7 +2,6 @@
 
 namespace App\Modules\Finanzas\Models;
 
-use App\Models\User;
 use App\Modules\Core\Auditoria\Auditable;
 use App\Modules\Core\Tenancy\PerteneceAEmpresa;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +14,9 @@ class CuentaBancaria extends Model
 
     protected $table = 'cuentas_bancarias';
 
-    protected $fillable = ['banco', 'numero', 'nombre', 'cuenta_contable_id', 'activa'];
+    public const TIPOS = ['corriente' => 'Cuenta corriente', 'vista' => 'Cuenta vista', 'ahorro' => 'Cuenta de ahorro'];
+
+    protected $fillable = ['banco', 'numero', 'nombre', 'tipo', 'cuenta_contable_id', 'activa'];
 
     protected function casts(): array
     {
@@ -29,6 +30,6 @@ class CuentaBancaria extends Model
 
     public function movimientos(): HasMany
     {
-        return $this->hasMany(MovimientoBancario::class);
+        return $this->hasMany(\App\Modules\Tesoreria\Models\MovimientoBancario::class);
     }
 }

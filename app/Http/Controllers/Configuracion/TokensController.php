@@ -13,13 +13,9 @@ use Inertia\Inertia;
 /** Configuración → Tokens de API: crear, revocar y ver último uso. Sin vencimiento o sin scope no se crea. */
 class TokensController extends Controller
 {
-    /** Scopes disponibles. Fase 2 agrega informe-ventas, clientes y dtes. */
+    /** Scopes disponibles. Las fases siguientes agregan lectura de documentos e imputaciones. */
     public const SCOPES = [
         'empresa:read' => 'Leer datos de la empresa',
-        'informe-ventas:read' => 'Leer informe de ventas',
-        'clientes:read' => 'Leer clientes',
-        'dtes:read' => 'Leer documentos tributarios',
-        'dtes:write' => 'Emitir documentos tributarios',
     ];
 
     public function index()

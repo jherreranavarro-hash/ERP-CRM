@@ -9,9 +9,9 @@ class DesactivarInactivosTest extends TestCase
     public function test_desactiva_solo_a_quienes_superan_el_plazo(): void
     {
         $e = $this->empresa();
-        $viejo = $this->usuario($e, 'Bodeguero', con2fa: false);
+        $viejo = $this->usuario($e, 'Auditor', con2fa: false);
         $viejo->forceFill(['ultimo_acceso_at' => now()->subDays(120)])->saveQuietly();
-        $reciente = $this->usuario($e, 'Bodeguero', con2fa: false);
+        $reciente = $this->usuario($e, 'Auditor', con2fa: false);
         $reciente->forceFill(['ultimo_acceso_at' => now()->subDays(10)])->saveQuietly();
         $admin = $this->usuario(superadmin: true);
         $admin->forceFill(['ultimo_acceso_at' => now()->subDays(400)])->saveQuietly();

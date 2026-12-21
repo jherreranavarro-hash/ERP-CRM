@@ -51,7 +51,7 @@ class AislamientoEmpresasTest extends TestCase
     {
         $propia = $this->empresa();
         $ajena = $this->empresa();
-        $u = $this->usuario($propia, 'Ejecutiva comercial');
+        $u = $this->usuario($propia, 'Auditor');
 
         $this->entrar($u)->post('/empresa-activa', ['empresa_id' => $ajena->id]);
 

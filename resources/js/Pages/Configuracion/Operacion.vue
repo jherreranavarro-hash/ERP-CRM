@@ -24,7 +24,7 @@ const deSeguridad = computed(() => abiertas.value.filter((a) => a.tipo === 'segu
 const atender = (a: Alerta) => router.post(`/configuracion/operacion/alertas/${a.id}/atender`, {}, { preserveScroll: true });
 const alternar = () => router.get('/configuracion/operacion', props.verAtendidas ? {} : { atendidas: 1 }, { preserveScroll: true, preserveState: true });
 const tamano = (b: number | null) => (b == null ? '—' : b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${(b / 1048576).toFixed(1)} MB`);
-const CATEGORIA: Record<string, string> = { grabaciones: 'Grabaciones', mensajeria: 'WhatsApp y LinkedIn', prospectos: 'Prospectos', logs_api: 'Logs de API', logs_app: 'Logs de aplicación', todas: 'Todas' };
+const CATEGORIA: Record<string, string> = { logs_api: 'Logs de API', logs_app: 'Logs de aplicación', todas: 'Todas' };
 const ACCION: Record<string, string> = { archivar: 'Archivado', anonimizar: 'Anonimizado', eliminar: 'Eliminado', suspendida: 'Suspendida por retención legal' };
 const valor = (v: unknown) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
 </script>
@@ -50,7 +50,7 @@ const valor = (v: unknown) => (typeof v === 'object' && v !== null ? JSON.string
             <h2 class="text-[18px] font-bold">Alertas</h2>
             <button class="btn btn-texto btn-sm" @click="alternar">{{ verAtendidas ? 'Ocultar atendidas' : 'Ver también las atendidas' }}</button>
         </div>
-        <Vacio v-if="!alertas.length" titulo="Sin alertas" texto="Cuando algo requiera atención (API, folios, integraciones, respaldos, caja o DTE) aparecerá aquí y se avisará por correo." />
+        <Vacio v-if="!alertas.length" titulo="Sin alertas" texto="Cuando algo requiera atención (uso de la API, integraciones o respaldos) aparecerá aquí y se avisará por correo." />
         <ul v-else class="grid gap-3">
             <li v-for="a in alertas" :key="a.id" class="tarjeta p-4" :class="{ 'opacity-70': a.atendida }">
                 <div class="flex flex-wrap items-start justify-between gap-2">

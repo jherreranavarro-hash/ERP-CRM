@@ -1,4 +1,4 @@
-# Entorno de PRUEBA local con integraciones simuladas (SII, PBX, WhatsApp, etc.).
+# Entorno de PRUEBA local del ERP financiero (carga del SII por archivos).
 #   docker compose up -d --build     y abrir http://localhost:8000
 # No es la configuración de producción: para eso ver docs/despliegue.md.
 x-erp: &erp
@@ -40,7 +40,7 @@ services:
       ERP_ROL: app
       NGINX_LISTEN_IP_PROTOCOL: ipv4
       APP_URL: http://localhost:8000
-      DEMO_PASSWORD: ${DEMO_PASSWORD:-ObramaxDemo2026}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-PhoenixDemo2026}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
@@ -52,21 +52,12 @@ services:
       start_period: 120s
       retries: 30
 
-  reverb:
-    <<: *erp
-    healthcheck:
-      test: ["CMD", "healthcheck-reverb"]
-      start_period: 15s
-    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
-    depends_on:
-      app: { condition: service_healthy }
-
   cola:
     <<: *erp
     healthcheck:
       test: ["CMD", "healthcheck-queue"]
       start_period: 15s
-    command: ["php", "artisan", "queue:work", "redis", "--queue=dte,caja,correo,default,reportes", "--sleep=3", "--max-time=3600"]
+    command: ["php", "artisan", "queue:work", "redis", "--queue=correo,importaciones,default,reportes", "--sleep=3", "--max-time=3600"]
     depends_on:
       app: { condition: service_healthy }
 

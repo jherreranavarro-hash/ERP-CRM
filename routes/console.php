@@ -6,8 +6,6 @@ use App\Modules\Core\Auditoria\Auditoria;
 use App\Modules\Core\Models\Empresa;
 use App\Modules\Core\Parametros\Parametros;
 use App\Modules\Core\Tenancy\Tenancy;
-use App\Modules\Facturacion\Jobs\EnviarDocumentoSii;
-use App\Modules\Facturacion\Models\Documento;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -39,56 +37,6 @@ Artisan::command('usuarios:desactivar-inactivos', function (Parametros $parametr
 Schedule::command('usuarios:desactivar-inactivos')->dailyAt('03:00')->onOneServer();
 
 /*
- * Reintenta el envío al proveedor DTE de los documentos emitidos que quedaron con
- * estado SII "error" o "pendiente" por más de 10 minutos (p. ej. proveedor caído).
- * Recorre todas las empresas: cada una con su empresa fijada (RLS).
- */
-Artisan::command('dte:reintentar', function (Tenancy $tenancy) {
-    $n = 0;
-    foreach (Empresa::where('activo', true)->get() as $empresa) {
-        $tenancy->como($empresa, function () use ($empresa, &$n) {
-            Documento::query()->whereIn('estado_sii', ['error', 'pendiente'])->where('updated_at', '<', now()->subMinutes(10))
-                ->where('sii_intentos', '<', 20)->orderBy('id')->limit(500)->pluck('id')
-                ->each(function ($id) use ($empresa, &$n) {
-                    EnviarDocumentoSii::dispatch($empresa->id, $id);
-                    $n++;
-                });
-        });
-    }
-    $this->info("Documentos reencolados: {$n}");
-})->purpose('Reencola el envío al SII de documentos con error');
-
-Schedule::command('dte:reintentar')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
-
-/*
- * Integraciones sin webhook: Meta Ads (métricas y prospectos), bandeja de LinkedIn y
- * estado de las plantillas de WhatsApp en revisión. Una tarea en cola por empresa con
- * la integración activa; el trabajo es único por empresa, así no se solapa.
- */
-Artisan::command('integraciones:sincronizar {tipo : meta_ads, linkedin o plantillas}', function (Tenancy $tenancy, string $tipo) {
-    $n = 0;
-    foreach (Empresa::where('activo', true)->get() as $empresa) {
-        $tenancy->como($empresa, function () use ($empresa, $tipo, &$n) {
-            $integracion = $tipo === 'plantillas' ? 'whatsapp' : $tipo;
-            if (! \App\Modules\Integraciones\Models\Integracion::activa($integracion)) {
-                return;
-            }
-            match ($tipo) {
-                'meta_ads' => \App\Modules\Marketing\Trabajos\SincronizarMetaAds::dispatch($empresa->id),
-                'linkedin' => \App\Modules\Mensajeria\Trabajos\SincronizarLinkedin::dispatch($empresa->id),
-                'plantillas' => app(\App\Modules\Mensajeria\Plantillas::class)->actualizarPendientes(),
-            };
-            $n++;
-        });
-    }
-    $this->info("Empresas procesadas: {$n}");
-})->purpose('Sincroniza integraciones sin webhook (Meta Ads, LinkedIn, plantillas de WhatsApp)');
-
-Schedule::command('integraciones:sincronizar meta_ads')->hourly()->onOneServer();
-Schedule::command('integraciones:sincronizar linkedin')->everyFiveMinutes()->onOneServer();
-Schedule::command('integraciones:sincronizar plantillas')->everyFifteenMinutes()->onOneServer();
-
-/*
  * Mantenedor "Retención de datos": aplica plazos y acción al vencer por empresa (la
  * retención legal suspende los borrados). Corre de madrugada, fuera del horario de uso.
  */
@@ -101,12 +49,12 @@ Artisan::command('datos:aplicar-retencion', function (\App\Modules\Operacion\Ret
 Schedule::command('datos:aplicar-retencion')->dailyAt('02:30')->onOneServer()->withoutOverlapping();
 
 /*
- * Alertas periódicas: uso anómalo de API, folios por agotarse, integraciones caídas
+ * Alertas periódicas: uso anómalo de API, integraciones caídas
  * y respaldos o pruebas de restauración atrasados.
  */
 Artisan::command('operacion:vigilar', function (\App\Modules\Operacion\Vigilancia $vigilancia) {
     $this->info('Alertas emitidas: '.count($vigilancia->revisar()));
-})->purpose('Revisa API, folios, integraciones y respaldos, y emite alertas');
+})->purpose('Revisa API, integraciones y respaldos, y emite alertas');
 
 Schedule::command('operacion:vigilar')->hourly()->onOneServer()->withoutOverlapping();
 
@@ -184,7 +132,6 @@ Artisan::command('sistema:verificar-produccion', function () {
     $ok(! in_array(config('cache.default'), ['array', 'file'], true), 'Caché compartida (Redis)', 'CACHE_STORE='.config('cache.default'), 'AVISO');
     $ok(! in_array(config('mail.default'), ['log', 'array'], true), 'Correo real', 'MAIL_MAILER='.config('mail.default'));
     $ok((bool) config('app.config_export_key'), 'Clave de firma para exportar configuración', 'Falta CONFIG_EXPORT_KEY', 'AVISO');
-    $ok(config('broadcasting.default') === 'reverb', 'Tiempo real (Reverb)', 'BROADCAST_CONNECTION='.config('broadcasting.default'), 'AVISO');
     $ok(is_file(public_path('build/manifest.json')), 'Frontend compilado', 'Falta npm run build');
 
     try {
@@ -200,10 +147,6 @@ Artisan::command('sistema:verificar-produccion', function () {
         $ok((bool) $ultimo, 'Respaldo registrado', 'Aún no hay respaldos registrados (deploy/respaldo.sh)', 'AVISO');
     } catch (\Throwable $e) {
         $chk('ERROR', 'Conexión a PostgreSQL', $e->getMessage());
-    }
-
-    foreach (config('integraciones.adaptadores') as $tipo => $clase) {
-        $ok(! str_contains((string) $clase, 'Simulad'), "Integración {$tipo} real", "Usa {$clase}", 'AVISO');
     }
 
     $this->table(['Estado', 'Verificación', 'Detalle'], $filas);
@@ -266,3 +209,45 @@ Artisan::command('sistema:instalar {--rut=} {--razon-social=} {--nombre-fantasia
 
     return 0;
 })->purpose('Crea la primera empresa y el primer SuperAdmin en una instalación nueva');
+
+/*
+ * Carga la planilla histórica de pago a proveedores (.xlsx) en el registro de
+ * compras de una empresa: crea los proveedores que falten y deja cada documento
+ * con su estado de pago y su imputación sugerida. Idempotente.
+ * Ej.: php artisan documentos:importar-planilla "Pago Proveedores.xlsx" --empresa=76325242-6
+ */
+Artisan::command('documentos:importar-planilla {archivo} {--empresa= : RUT de la empresa receptora} {--centro= : Código del centro de costo por defecto} {--simular : Muestra el resultado sin guardar}', function (App\Modules\Documentos\ImportadorPlanillaPagos $importador, Tenancy $tenancy) {
+    $rut = App\Support\Rut::normalizar((string) $this->option('empresa'));
+    $empresa = $rut ? Empresa::where('rut', $rut)->first() : null;
+    if (! $empresa) {
+        $this->error('Indica la empresa con --empresa=RUT (por ejemplo 76325242-6).');
+
+        return 1;
+    }
+    if (! is_file($archivo = $this->argument('archivo'))) {
+        $this->error("No existe el archivo {$archivo}.");
+
+        return 1;
+    }
+
+    $r = $tenancy->como($empresa, function () use ($importador, $archivo) {
+        $centro = $this->option('centro')
+            ? (App\Modules\Finanzas\Models\CentroCosto::where('codigo', strtoupper($this->option('centro')))->value('id') ?? throw new RuntimeException('No existe el centro '.$this->option('centro')))
+            : null;
+
+        return $importador->importar($archivo, $centro, (bool) $this->option('simular'));
+    });
+
+    $this->info(($this->option('simular') ? '[Simulación] ' : '')."{$empresa->razon_social}: {$r['filas']} filas leídas.");
+    $this->table(['Resultado', 'Cantidad'], [
+        ['Documentos nuevos', $r['documentos_nuevos']],
+        ['Documentos actualizados', $r['documentos_actualizados']],
+        ['Sin cambios', $r['sin_cambios']],
+        ['Proveedores nuevos', $r['proveedores_nuevos']],
+        ['Filas omitidas', count($r['omitidas'])],
+    ]);
+    $this->table(['Estado de pago', 'Documentos'], collect($r['por_estado'])->map(fn ($n, $e) => [App\Modules\Documentos\Models\DocumentoCompra::ESTADOS[$e], $n])->values()->all());
+    foreach ($r['omitidas'] as $o) {
+        $this->warn($o);
+    }
+})->purpose('Importa la planilla de pago a proveedores (.xlsx) al registro de compras');
