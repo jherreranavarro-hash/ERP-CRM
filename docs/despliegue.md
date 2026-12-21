@@ -175,6 +175,9 @@ Lista manual complementaria:
 - [ ] Parámetros revisados en **Configuración → Parámetros del Sistema**, en especial
       "Notificaciones y alertas" (destinatarios reales de seguridad y operación).
 - [ ] Plan de cuentas y centros de costo reales cargados en cada sociedad.
+- [ ] *Inicio de la contabilidad en este sistema* = `2027-01-01` en cada sociedad (Parámetros →
+      Contabilidad y tesorería; lo aprueba otra persona). Los documentos de 2026 entran como saldo
+      inicial de proveedores en el cierre de enero 2027 y se pagan desde Vencimientos.
 - [ ] Un respaldo y una prueba de restauración en verde en **Operación y continuidad**.
 - [ ] `supervisorctl status` con los tres programas en `RUNNING`.
 - [ ] El panel de alertas recibe una alerta de prueba (por ejemplo, con `php artisan operacion:vigilar`
