@@ -152,6 +152,55 @@ class CierreReportesTest extends TestCase
         $this->assertContains('anterior', $this->bloqueos('2026-12'));
     }
 
+    public function test_no_se_cierra_un_mes_con_documentos_de_meses_anteriores_abiertos(): void
+    {
+        // Documentos de marzo cargados (por ejemplo desde la planilla) sin asientos: noviembre no se cierra antes.
+        $this->documento(10000, '2026-03-10', imputar: false);
+        $this->documento(20000, '2026-11-05');
+        $this->assertContains('anterior', $this->bloqueos('2026-11'));
+    }
+
+    public function test_inicio_de_la_contabilidad_saldo_inicial_y_pago_de_documentos_anteriores(): void
+    {
+        $viejo = $this->documento(100000, '2026-10-15', imputar: false);                     // 119.000, antes del inicio
+        $nc = $this->documento(10000, '2026-10-20', imputar: false, extra: ['tipo_dte' => 61]); // -11.900
+        $pagado = $this->documento(50000, '2026-09-01', imputar: false, extra: ['estado_pago' => 'pagado']);
+        $nuevo = $this->documento(200000, '2026-12-03');                                   // desde el inicio: se imputa
+        $this->en(fn () => app(Parametros::class)->fijarPorProceso('contabilidad.inicio', '2026-12-01', 'Partimos en diciembre', $this->gerente));
+        $cierre = app(CierreMensual::class);
+        $banco = $this->en(fn () => CuentaBancaria::create(['banco' => 'Banco Ficticio', 'numero' => '1', 'nombre' => 'Principal', 'tipo' => 'corriente', 'cuenta_contable_id' => app(Contabilidad::class)->cuenta('banco')->id, 'activa' => true]));
+
+        $this->en(function () use ($cierre, $viejo, $nc, $pagado, $nuevo, $banco) {
+            $c = app(Contabilidad::class);
+            $this->assertSame('2026-11-30', $c->cierreHasta(), 'Lo anterior al inicio cuenta como cerrado.');
+            $this->assertTrue($cierre->cerrado('2026-10'));
+            $this->falla(fn () => app(Imputacion::class)->imputar($viejo, [['cuenta_id' => $c->cuenta('gastos_generales')->id, 'centro_costo_id' => $this->ops->id, 'monto' => 100000]], $this->contador), 'anterior al inicio');
+            $this->assertTrue($viejo->fresh()->historico());
+            $this->assertFalse($nuevo->fresh()->historico());
+
+            // Saldo inicial: pendientes anteriores al inicio (la NC resta; lo pagado no entra).
+            $this->assertSame(119000 - 11900, $cierre->saldoInicialMonto());
+            $this->assertContains('saldo_inicial', collect($cierre->verificaciones('2026-12'))->filter(fn ($v) => $v['bloquea'] && $v['cantidad'])->pluck('clave')->all());
+            $a = $cierre->cargarSaldoInicial($this->contador);
+            $this->assertSame(['2026-12-01', 107100], [$a->fecha->format('Y-m-d'), $a->total]);
+            $this->assertNotContains('saldo_inicial', collect($cierre->verificaciones('2026-12'))->filter(fn ($v) => $v['bloquea'] && $v['cantidad'])->pluck('clave')->all());
+            $this->assertNotContains('anterior', collect($cierre->verificaciones('2026-12'))->filter(fn ($v) => $v['bloquea'] && $v['cantidad'])->pluck('clave')->all());
+
+            // Se pagan sin imputar, junto con lo nuevo.
+            $fila = app(\App\Modules\Tesoreria\Vencimientos::class)->listar()->firstWhere('clave', "documento_compra:{$viejo->id}");
+            $this->assertSame([true, 'Saldo inicial'], [$fila['pagable'], $fila['nota']]);
+            $nom = app(\App\Modules\Tesoreria\Nominas::class);
+            $n = $nom->crear($banco->id, now()->toDateString(), null, [['tipo' => 'documento_compra', 'id' => $viejo->id], ['tipo' => 'documento_compra', 'id' => $nc->id], ['tipo' => 'documento_compra', 'id' => $nuevo->id]], $this->contador);
+            $nom->aprobar($n, $this->contador);
+            $nom->pagar($n->fresh(), now()->toDateString(), $this->contador);
+            // Pagado, el saldo inicial se mantiene igual (incluye lo pagado con nóminas de este sistema).
+            $this->assertSame(107100, $cierre->saldoInicialMonto());
+            $this->assertSame(107100, $cierre->saldoInicialVigente());
+        });
+        $this->assertSame(0, $this->saldo('proveedores'));
+        $this->assertSame(-107100, $this->saldo('apertura'), 'Cuenta puente deudora hasta conciliarla con el balance de apertura.');
+    }
+
     public function test_pago_del_f29_desde_el_banco_salda_impuestos_por_pagar(): void
     {
         $this->documento(1000000, '2026-11-05');

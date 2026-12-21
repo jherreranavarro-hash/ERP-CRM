@@ -71,6 +71,6 @@ php artisan optimize
 
 echo "=================================================================="
 echo " ERP listo en ${APP_URL:-http://localhost:8000}"
-echo " Usuarios demo: admin@erp.test y contador@erp.test"
+echo " Usuarios demo: admin, contador, tesorero y gerente @erp.test"
 echo " Contraseña: DEMO_PASSWORD de docker-compose.yml (por defecto PhoenixDemo2026)"
 echo "=================================================================="

@@ -169,7 +169,7 @@ class Nominas
     {
         if ($tipo === 'documento_compra') {
             $d = DocumentoCompra::lockForUpdate()->find($id);
-            if (! $d || $d->estado_imputacion !== 'aprobado' || ! in_array($d->estado_pago, ['pendiente', 'revisar', 'en_nomina'], true) || $d->estado_sii === 'reclamado') {
+            if (! $d || ($d->estado_imputacion !== 'aprobado' && ! $d->historico()) || ! in_array($d->estado_pago, ['pendiente', 'revisar', 'en_nomina'], true) || $d->estado_sii === 'reclamado') {
                 throw ValidationException::withMessages(["items.{$i}" => 'Un documento debe estar contabilizado y pendiente de pago para ir en una nómina'.($d ? " (folio {$d->folio})." : '.')]);
             }
             // "En nómina" de la planilla histórica se puede pagar aquí; una nómina vigente del sistema, no.

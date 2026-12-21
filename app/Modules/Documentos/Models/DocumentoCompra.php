@@ -5,10 +5,12 @@ namespace App\Modules\Documentos\Models;
 use App\Models\User;
 use App\Modules\Core\Auditoria\Auditable;
 use App\Modules\Core\Tenancy\PerteneceAEmpresa;
+use App\Modules\Finanzas\Contabilidad;
 use App\Modules\Finanzas\Models\Asiento;
 use App\Modules\Finanzas\Models\CentroCosto;
 use App\Modules\Finanzas\Models\CuentaContable;
 use App\Modules\Finanzas\Models\Tercero;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -98,6 +100,34 @@ class DocumentoCompra extends Model
     public function imputable(): bool
     {
         return $this->estado_pago !== 'nulo' && $this->estado_sii !== 'reclamado' && $this->tipo_dte !== 52 && $this->monto_total > 0;
+    }
+
+    /**
+     * Recibido antes del inicio de la contabilidad en este sistema: no se imputa aquí
+     * (ya está en los libros anteriores); su deuda entra con el saldo inicial y se paga igual.
+     */
+    public function historico(): bool
+    {
+        $inicio = app(Contabilidad::class)->inicio();
+        $fecha = $this->fecha_recepcion ?? $this->fecha_emision;
+
+        return $inicio !== null && $fecha !== null && $fecha->format('Y-m-d') < $inicio;
+    }
+
+    /** Solo los documentos desde el inicio de la contabilidad (todos si no hay inicio). */
+    public function scopeDesdeInicio(Builder $q): Builder
+    {
+        $inicio = app(Contabilidad::class)->inicio();
+
+        return $inicio ? $q->whereRaw('coalesce(fecha_recepcion, fecha_emision) >= ?', [$inicio]) : $q;
+    }
+
+    /** Solo los anteriores al inicio (ninguno si no hay inicio). */
+    public function scopeHistoricos(Builder $q): Builder
+    {
+        $inicio = app(Contabilidad::class)->inicio();
+
+        return $inicio ? $q->whereRaw('coalesce(fecha_recepcion, fecha_emision) < ?', [$inicio]) : $q->whereRaw('false');
     }
 
     public function plazoReclamo(): ?string

@@ -72,6 +72,9 @@ class Imputacion
             if (! $d->imputable()) {
                 throw ValidationException::withMessages(['documento' => 'Este documento no se imputa: está nulo, reclamado o es una guía.']);
             }
+            if ($d->historico()) {
+                throw ValidationException::withMessages(['documento' => 'Documento anterior al inicio de la contabilidad en este sistema: no se imputa (su deuda entra con el saldo inicial de proveedores) y se paga igual desde Tesorería.']);
+            }
             if ($d->estado_imputacion === 'aprobado') {
                 throw ValidationException::withMessages(['documento' => 'El documento ya está contabilizado. Anula la contabilización para cambiar el reparto.']);
             }
@@ -157,7 +160,7 @@ class Imputacion
     public function imputarConSugerencia(array $ids, User $user): array
     {
         $r = ['imputados' => 0, 'contabilizados' => 0, 'sin_sugerencia' => 0];
-        DocumentoCompra::whereIn('id', $ids)->where('estado_imputacion', 'pendiente')->with('tercero')->orderBy('id')->each(function (DocumentoCompra $d) use ($user, &$r) {
+        DocumentoCompra::whereIn('id', $ids)->desdeInicio()->where('estado_imputacion', 'pendiente')->with('tercero')->orderBy('id')->each(function (DocumentoCompra $d) use ($user, &$r) {
             if (! $d->imputable() || ! ($lineas = $this->sugerencia($d))) {
                 $r['sin_sugerencia']++;
 

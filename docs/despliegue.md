@@ -1,6 +1,6 @@
 # Despliegue en producción
 
-Guía para instalar el ERP + CRM en un servidor propio, conectar las credenciales reales y
+Guía para instalar el ERP financiero en un servidor propio, conectar las credenciales reales y
 dejar la operación (colas, respaldos, alertas y retención) funcionando. Todo lo que aquí
 aparece como `erp.ejemplo.cl` o `/var/www/erp` es un ejemplo: reemplázalo por lo tuyo.
 
@@ -111,7 +111,7 @@ El planificador de Laravel (`schedule:run`) se encarga de:
 
 | Tarea | Frecuencia |
 |---|---|
-| `operacion:vigilar` (API anómala, integraciones caídas, respaldos atrasados) | cada hora |
+| `operacion:vigilar` (API anómala, respaldos atrasados) | cada hora |
 | `datos:aplicar-retencion` (política de retención por empresa) | diario 02:30 |
 | `usuarios:desactivar-inactivos` | diario 03:00 |
 
@@ -136,15 +136,11 @@ dice el mantenedor "Respaldos y continuidad", se emite una alerta de seguridad p
 
 ## 5. Secretos y credenciales reales
 
-Hay dos lugares, y nunca un tercero:
+Los secretos viven solo en el **`.env` del servidor**, con valores copiados desde el gestor de
+secretos. Esta versión no tiene integraciones con proveedores externos: el SII se carga por archivo
+y no hay tokens que guardar en la app.
 
-1. **`.env` del servidor** (valores desde el gestor de secretos): lo que la app necesita para
-   arrancar y lo que validan los webhooks.
-2. **Configuración → Integraciones** (en la app): tokens y claves de cada proveedor. Se guardan
-   cifrados con `APP_KEY`, nunca se vuelven a mostrar (solo se reemplazan), nunca se envían al
-   navegador y se avisa cuando cumplen el plazo de rotación.
-
-| Variable / ficha | Dónde | Quién la entrega |
+| Variable | Dónde | Quién la entrega |
 |---|---|---|
 | `APP_KEY` | `.env` | Se genera una vez. Respáldala en el gestor: sin ella no se leen los secretos cifrados |
 | `DB_PASSWORD`, `DB_OWNER_PASSWORD` | `.env` | Las define quien crea los roles |
@@ -178,11 +174,11 @@ Lista manual complementaria:
 - [ ] Ingreso con 2FA del primer SuperAdmin; segundo SuperAdmin aprobado por el primero.
 - [ ] Parámetros revisados en **Configuración → Parámetros del Sistema**, en especial
       "Notificaciones y alertas" (destinatarios reales de seguridad y operación).
-- [ ] Folios (CAF) cargados por tipo de documento en ambiente de certificación del SII.
+- [ ] Plan de cuentas y centros de costo reales cargados en cada sociedad.
 - [ ] Un respaldo y una prueba de restauración en verde en **Operación y continuidad**.
 - [ ] `supervisorctl status` con los tres programas en `RUNNING`.
-- [ ] El panel de alertas recibe una alerta de prueba (por ejemplo, desactivando una integración
-      activa y corriendo `php artisan operacion:vigilar`).
+- [ ] El panel de alertas recibe una alerta de prueba (por ejemplo, con `php artisan operacion:vigilar`
+      después de dejar pasar el plazo del último respaldo).
 - [ ] La API pública queda cerrada a terceros hasta pasar una revisión de seguridad externa
       (criterio de aceptación 4): no emitas tokens a terceros antes de eso.
 
@@ -197,11 +193,11 @@ Lista manual complementaria:
   se repite dentro de su ventana (24 h por defecto).
 - **Retención de datos:** corre cada madrugada según el mantenedor "Retención de datos". La
   acción al vencer puede ser archivar (JSONL en el disco `archivo` y borrar), anonimizar o
-  eliminar. Los prospectos siempre se anonimizan. La **retención legal** de una empresa suspende
+  eliminar. La **retención legal** de una empresa suspende
   todos sus borrados. La auditoría y los documentos tributarios no se borran desde la app (mínimo
   6 años); si alguna vez corresponde purgarlos, lo hace el DBA con el rol dueño.
-- **Rotación de secretos:** reemplaza el valor en el gestor y en la ficha de la integración; la
-  app avisa cuando un secreto cumple el plazo configurado.
+- **Rotación de secretos:** reemplaza el valor en el gestor y en el `.env`, y reinicia los servicios
+  (`php artisan optimize` y `supervisorctl restart all`).
 - **Restaurar de verdad:** `pg_restore --clean --no-owner -d erp <archivo>` con la app en modo
   mantenimiento (`php artisan down`), luego `php artisan migrate --database=pgsql_owner --force`
   si el respaldo es de una versión anterior, y `php artisan up`.

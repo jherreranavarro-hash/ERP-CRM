@@ -9,6 +9,7 @@ use App\Modules\Core\Models\UsuarioEmpresa;
 use App\Modules\Core\Tenancy\Tenancy;
 use App\Modules\Finanzas\Contabilidad;
 use App\Modules\Finanzas\Models\CentroCosto;
+use App\Modules\Finanzas\Models\CuentaBancaria;
 use App\Modules\Finanzas\Models\CuentaContable;
 use App\Modules\Finanzas\Models\Tercero;
 use Illuminate\Database\Seeder;
@@ -16,8 +17,9 @@ use Illuminate\Support\Str;
 
 /**
  * Datos de demostración para desarrollo y la prueba con Docker: un administrador con
- * acceso a las cuatro sociedades, un contador de Phoenix Service, proveedores de
- * ejemplo (RUT ficticios, válidos en módulo 11) y un asiento de muestra.
+ * acceso a las cuatro sociedades, contador y tesorero de Phoenix Service, una gerente
+ * de las cuatro (segunda persona para aprobar y cerrar), proveedores de ejemplo (RUT
+ * ficticios, válidos en módulo 11), una cuenta bancaria y un asiento de muestra.
  */
 class DemoSeeder extends Seeder
 {
@@ -46,17 +48,45 @@ class DemoSeeder extends Seeder
         if (! $contador->exists) {
             $contador->fill(['name' => 'Camila Contadora', 'activo' => true, 'password' => $password, 'password_changed_at' => now()])->save();
         }
+        // Tesorero y gerente: la segunda persona que piden las aprobaciones y el cierre mensual.
+        $tesorero = $this->usuario('tesorero@erp.test', 'Tomás Tesorero', $password);
+        $gerente = $this->usuario('gerente@erp.test', 'Gabriela Gerente', $password);
+        foreach ($empresas as $e) {
+            $tenancy->como($e, fn () => UsuarioEmpresa::updateOrCreate(['user_id' => $gerente->id, 'empresa_id' => $e->id], ['rol_id' => Rol::where('nombre', 'Gerente')->value('id'), 'activo' => true]));
+        }
+
         $service = $empresas->firstWhere('rut', '76325242-6');
         if ($service) {
-            $tenancy->como($service, function () use ($contador, $service, $admin) {
+            $tenancy->como($service, function () use ($contador, $tesorero, $service, $admin) {
                 UsuarioEmpresa::updateOrCreate(['user_id' => $contador->id, 'empresa_id' => $service->id], ['rol_id' => Rol::where('nombre', 'Contador')->value('id'), 'activo' => true]);
+                UsuarioEmpresa::updateOrCreate(['user_id' => $tesorero->id, 'empresa_id' => $service->id], ['rol_id' => Rol::where('nombre', 'Tesorero')->value('id'), 'activo' => true]);
                 $this->proveedores();
+                $this->cuentaBancaria();
                 $this->asientoMuestra($admin);
             });
         }
 
         if ($nuevo && $this->command) {
-            $this->command->warn("Usuarios demo: admin@erp.test y contador@erp.test · contraseña: {$password}");
+            $this->command->warn("Usuarios demo: admin, contador, tesorero y gerente @erp.test · contraseña: {$password}");
+        }
+    }
+
+    private function usuario(string $email, string $nombre, string $password): User
+    {
+        $u = User::firstOrNew(['email' => $email]);
+        if (! $u->exists) {
+            $u->fill(['name' => $nombre, 'activo' => true, 'password' => $password, 'password_changed_at' => now()])->save();
+        }
+
+        return $u;
+    }
+
+    /** Cuenta corriente de ejemplo para armar nóminas y cargar cartolas. */
+    private function cuentaBancaria(): void
+    {
+        if (! CuentaBancaria::exists()) {
+            CuentaBancaria::create(['banco' => 'Banco de Ejemplo', 'numero' => '00-123-45678-9', 'nombre' => 'Pago a proveedores (demo)', 'tipo' => 'corriente',
+                'cuenta_contable_id' => CuentaContable::where('clave', 'banco')->value('id'), 'activa' => true]);
         }
     }
 

@@ -31,9 +31,11 @@ La primera vez tarda unos minutos porque descarga y arma todo. Las siguientes ve
 | Usuario | Perfil |
 |---|---|
 | `admin@erp.test` | SuperAdmin, ve todo y tiene las cuatro sociedades (Phoenix Service, Phoenix Sales, P&S y Phigital) |
-| `contador@erp.test` | Contador de Phoenix Service |
+| `contador@erp.test` | Contador de Phoenix Service: carga documentos, imputa, centraliza |
+| `tesorero@erp.test` | Tesorero de Phoenix Service: vencimientos, nóminas, cartola |
+| `gerente@erp.test` | Gerente de las cuatro sociedades: aprueba lo que supera los montos y cierra el mes |
 
-Contraseña de ambos: `PhoenixDemo2026`.
+Contraseña de todos: `PhoenixDemo2026`. Usa ventanas de incógnito o navegadores distintos para tener dos personas conectadas a la vez (las aprobaciones y el cierre exigen que sea otra persona).
 
 Para cambiar de sociedad, usa el selector de empresa arriba a la derecha. Lo primero para revisar está en **Contabilidad → Unidades y centros de costo** y **Configuración → Proveedores y acreedores**.
 
@@ -96,11 +98,27 @@ Los documentos de la planilla no traen neto ni IVA: mientras no se cargue el RCV
 
 ## 10. Cierre mensual y reportes
 
+- **Inicio de la contabilidad:** en Configuración → Parámetros → Contabilidad y tesorería, *Inicio de la contabilidad en este sistema* (por ejemplo `2027-01-01`; lo aprueba otra persona). Los documentos recibidos antes de esa fecha (como los de la planilla 2026) no se imputan: en el cierre del mes de inicio se carga el **saldo inicial de proveedores** con lo que se les debía, y esos documentos se pagan igual desde Vencimientos. Los meses anteriores quedan fuera del cierre. Si se deja vacío, todo se imputa aquí y los meses se cierran en orden desde el primer documento.
 - **Cierre mensual** (Contabilidad → Cierre mensual): elige el mes. Las verificaciones dicen qué bloquea el cierre (documentos del mes sin imputar o por aprobar, boletas por aprobar, mes anterior abierto, impuestos sin centralizar) y qué conviene revisar (cartola sin conciliar, nóminas aprobadas sin pagar, cuotas vencidas, documentos fuera del RCV, F29 distinto de lo centralizado).
 - **Centralizar impuestos:** pasa el IVA crédito y débito del mes, el remanente, la retención de honorarios y el PPM del F29 guardado a *Impuestos por pagar* (o a *IVA remanente* si el crédito supera al débito). Se puede recalcular mientras el mes esté abierto.
 - **Cerrar:** lo hace otra persona (quien centraliza no cierra). Desde ahí no se registran asientos manuales con fecha de ese mes; los automáticos que lleguen tarde (una factura de un mes cerrado) se contabilizan el primer día abierto y la glosa lo dice. Solo se reabre el último mes cerrado, con motivo.
 - **Pago del F29:** en Acreedores → Impuestos, al marcarlo pagado elige la cuenta bancaria y se registra el asiento contra Impuestos por pagar.
 - **Reportes:** resultado por unidad de negocio (y por centro al elegir una unidad), presupuesto contra real (líneas por cuenta y centro, doce meses, con reparto de un monto anual), antigüedad de deuda por tramos a una fecha de corte, y cuadratura del libro de compras con lo contabilizado. Todos se exportan a CSV.
+
+## 11. Recorrido sugerido de punta a punta
+
+Con los archivos de ejemplo de `docs/ejemplos/` (datos ficticios), en Phoenix Service:
+
+1. **contador** → Documentos → Registro de compras → Cargar documentos → RCV del SII: sube `rcv-compras-ejemplo.csv` (dos facturas de noviembre).
+2. **contador** → Bandeja por imputar: imputa las dos. La de arriendo (bajo $1.000.000 neto) queda contabilizada; la de Cloud queda *por aprobar*.
+3. **gerente** → Bandeja por imputar → abre la de Cloud → Aprobar.
+4. **tesorero** → Tesorería → Vencimientos: marca las dos → Armar nómina con la cuenta "Pago a proveedores (demo)" → Aprobar → Archivo para el banco → Marcar pagada con la fecha de hoy.
+5. **tesorero** → Conciliación bancaria → Cargar cartola: abre antes `cartola-ejemplo.csv` y cambia las fechas por la de hoy. El pago de la nómina se concilia solo; la comisión se registra con *Registrar asiento* contra Gastos bancarios.
+6. **contador** → Acreedores → Impuestos: período 2026-11 → Guardar F29. Luego Contabilidad → Cierre mensual → noviembre → Centralizar impuestos.
+7. **gerente** → Cierre mensual → noviembre → Cerrar el mes. Desde ahí no se puede registrar un asiento manual con fecha de noviembre.
+8. Revisa los reportes: resultado por unidad, antigüedad de deuda (debe quedar en cero) y cuadratura con el RCV de noviembre.
+
+Para ver el aislamiento entre sociedades, cambia a Phoenix Sales con **admin** o **gerente**: no aparece nada de lo anterior.
 
 ## Qué corre adentro
 

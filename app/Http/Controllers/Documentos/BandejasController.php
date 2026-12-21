@@ -20,7 +20,7 @@ class BandejasController extends Controller
     {
         $vista = in_array($request->input('vista'), ['pendiente', 'imputado', 'aprobado'], true) ? $request->input('vista') : 'pendiente';
         $q = DocumentoCompra::query()->with(['tercero:id,rut,razon_social,cuenta_gasto_id,centro_costo_id', 'imputador:id,name', 'imputaciones.cuenta:id,codigo,nombre', 'imputaciones.centroCosto:id,codigo'])
-            ->where('estado_imputacion', $vista)
+            ->where('estado_imputacion', $vista)->desdeInicio()
             ->where('estado_pago', '!=', 'nulo')->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)
             ->when($request->string('buscar')->trim()->value(), fn ($q, $b) => $q->where(fn ($q) => $q->whereHas('tercero', fn ($t) => $t->where('razon_social', 'ilike', "%{$b}%")->orWhere('rut', 'ilike', "%{$b}%"))
                 ->when(ctype_digit($b) && strlen($b) <= 18, fn ($q) => $q->orWhere('folio', (int) $b))))
@@ -28,7 +28,7 @@ class BandejasController extends Controller
             ->when($request->input('mes'), fn ($q, $m) => preg_match('/^\d{4}-\d{2}$/', $m) ? $q->whereRaw("to_char(fecha_emision, 'YYYY-MM') = ?", [$m]) : $q)
             ->orderByDesc('fecha_emision')->orderByDesc('id');
 
-        $contar = fn (string $estado) => DocumentoCompra::where('estado_imputacion', $estado)->where('estado_pago', '!=', 'nulo')->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)->count();
+        $contar = fn (string $estado) => DocumentoCompra::where('estado_imputacion', $estado)->desdeInicio()->where('estado_pago', '!=', 'nulo')->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)->count();
         $cuentas = CuentaContable::get(['id', 'codigo', 'nombre'])->keyBy('id');
         $centros = CentroCosto::pluck('codigo', 'id');
         $yo = $request->user()->id;

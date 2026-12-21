@@ -27,6 +27,8 @@ class CierreMensual
 {
     public const ORIGEN = 'cierre_mensual';
 
+    public const ORIGEN_SALDO_INICIAL = 'saldo_inicial';
+
     public function __construct(private Contabilidad $contabilidad, private Parametros $parametros, private Auditoria $auditoria, private Tenancy $tenancy) {}
 
     /** @return array{0:string, 1:string} primer y último día del período AAAA-MM */
@@ -87,44 +89,96 @@ class CierreMensual
         ];
     }
 
-    /** @return list<array{clave:string, titulo:string, cantidad:int, bloquea:bool, url:?string, ayuda:string}> */
+    /** @return list<array{clave:string, bien:string, titulo:string, cantidad:int, bloquea:bool, url:?string, ayuda:string}> */
     public function verificaciones(string $periodo): array
     {
         [$desde, $hasta] = self::rango($periodo);
         $c = Cierre::where('periodo', $periodo)->first();
-        $delMes = fn () => DocumentoCompra::where('estado_pago', '!=', 'nulo')->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)
+        $delMes = fn () => DocumentoCompra::desdeInicio()->where('estado_pago', '!=', 'nulo')->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)
             ->whereRaw('coalesce(fecha_recepcion, fecha_emision) between ? and ?', [$desde, $hasta]);
         $cierreHasta = $this->contabilidad->cierreHasta();
-        $anteriorAbierto = Asiento::where('fecha', '<', $desde)->exists() && ($cierreHasta === null || $cierreHasta < CarbonImmutable::parse($desde)->subDay()->toDateString());
+        // Hay movimientos o documentos (desde el inicio) antes de este mes, y ese tramo no está cerrado.
+        $hayAntes = Asiento::where('fecha', '<', $desde)->exists()
+            || DocumentoCompra::desdeInicio()->where('estado_pago', '!=', 'nulo')->where('tipo_dte', '!=', 52)->whereRaw('coalesce(fecha_recepcion, fecha_emision) < ?', [$desde])->exists();
+        $anteriorAbierto = $hayAntes && ($cierreHasta === null || $cierreHasta < CarbonImmutable::parse($desde)->subDay()->toDateString());
+        $inicio = $this->contabilidad->inicio();
+        $saldoPendiente = $inicio && substr($inicio, 0, 7) === $periodo && ($m = $this->saldoInicialMonto()) !== 0 && $m !== $this->saldoInicialVigente();
         $centr = $this->centralizacion($periodo);
         $hayMontos = (bool) array_filter($centr);
         $vigente = $c?->centralizado_at && $c->centralizacion == $centr && (! $hayMontos || $this->asientoVigente($c) !== null);
         $f29 = ObligacionFiscal::where(['tipo' => 'f29', 'periodo' => $periodo])->first();
 
         $v = [
-            ['clave' => 'anterior', 'titulo' => 'El mes anterior está abierto', 'cantidad' => (int) $anteriorAbierto, 'bloquea' => true, 'url' => null,
+            ['clave' => 'anterior', 'bien' => 'El mes anterior está cerrado', 'titulo' => 'El mes anterior está abierto', 'cantidad' => (int) $anteriorAbierto, 'bloquea' => true, 'url' => null,
                 'ayuda' => 'Los meses se cierran en orden.'],
-            ['clave' => 'sin_imputar', 'titulo' => 'Documentos del mes sin imputar', 'cantidad' => $delMes()->where('estado_imputacion', 'pendiente')->count(), 'bloquea' => true,
+            ['clave' => 'saldo_inicial', 'bien' => 'Saldo inicial de proveedores cargado', 'titulo' => 'Falta cargar (o actualizar) el saldo inicial de proveedores', 'cantidad' => (int) $saldoPendiente, 'bloquea' => true,
+                'url' => null, 'ayuda' => 'Lo que se debía a proveedores por documentos anteriores al inicio entra como saldo de apertura.'],
+            ['clave' => 'sin_imputar', 'bien' => 'Todos los documentos del mes están imputados', 'titulo' => 'Documentos del mes sin imputar', 'cantidad' => $delMes()->where('estado_imputacion', 'pendiente')->count(), 'bloquea' => true,
                 'url' => '/documentos/por-imputar', 'ayuda' => 'Todo documento recibido en el mes debe quedar contabilizado.'],
-            ['clave' => 'por_aprobar', 'titulo' => 'Imputaciones por aprobar', 'cantidad' => $delMes()->where('estado_imputacion', 'imputado')->count(), 'bloquea' => true,
+            ['clave' => 'por_aprobar', 'bien' => 'No hay imputaciones por aprobar', 'titulo' => 'Imputaciones por aprobar', 'cantidad' => $delMes()->where('estado_imputacion', 'imputado')->count(), 'bloquea' => true,
                 'url' => '/documentos/por-imputar', 'ayuda' => 'Superan el monto de aprobación y esperan a otra persona.'],
-            ['clave' => 'boletas', 'titulo' => 'Boletas de honorarios por aprobar', 'cantidad' => BoletaHonorarios::where('estado', 'pendiente')->whereBetween('fecha', [$desde, $hasta])->count(), 'bloquea' => true,
+            ['clave' => 'boletas', 'bien' => 'No hay boletas de honorarios por aprobar', 'titulo' => 'Boletas de honorarios por aprobar', 'cantidad' => BoletaHonorarios::where('estado', 'pendiente')->whereBetween('fecha', [$desde, $hasta])->count(), 'bloquea' => true,
                 'url' => '/acreedores/honorarios', 'ayuda' => 'Sin aprobar no tienen asiento ni retención.'],
-            ['clave' => 'centralizacion', 'titulo' => 'Impuestos sin centralizar o con cambios desde la centralización', 'cantidad' => (int) ! $vigente, 'bloquea' => true, 'url' => null,
+            ['clave' => 'centralizacion', 'bien' => 'Impuestos centralizados', 'titulo' => 'Impuestos sin centralizar o con cambios desde la centralización', 'cantidad' => (int) ! $vigente, 'bloquea' => true, 'url' => null,
                 'ayuda' => 'Centraliza el mes: el IVA, la retención y el PPM pasan a Impuestos por pagar.'],
-            ['clave' => 'cartola', 'titulo' => 'Movimientos del banco sin conciliar', 'cantidad' => MovimientoBancario::where('estado', 'pendiente')->whereBetween('fecha', [$desde, $hasta])->count(), 'bloquea' => false,
+            ['clave' => 'cartola', 'bien' => 'Movimientos del banco conciliados', 'titulo' => 'Movimientos del banco sin conciliar', 'cantidad' => MovimientoBancario::where('estado', 'pendiente')->whereBetween('fecha', [$desde, $hasta])->count(), 'bloquea' => false,
                 'url' => '/tesoreria/conciliacion', 'ayuda' => 'Carga la cartola del mes y concilia lo pendiente.'],
-            ['clave' => 'nominas', 'titulo' => 'Nóminas aprobadas sin marcar pagadas', 'cantidad' => NominaPago::where('estado', 'aprobada')->where('fecha_pago', '<=', $hasta)->count(), 'bloquea' => false,
+            ['clave' => 'nominas', 'bien' => 'No hay nóminas aprobadas sin pagar', 'titulo' => 'Nóminas aprobadas sin marcar pagadas', 'cantidad' => NominaPago::where('estado', 'aprobada')->where('fecha_pago', '<=', $hasta)->count(), 'bloquea' => false,
                 'url' => '/tesoreria/nominas', 'ayuda' => 'Si el banco ya las pagó, márcalas pagadas con su fecha.'],
-            ['clave' => 'cuotas', 'titulo' => 'Cuotas de préstamos o leasing vencidas sin pagar', 'cantidad' => ObligacionCuota::where('estado', 'pendiente')->where('vencimiento', '<=', $hasta)
+            ['clave' => 'cuotas', 'bien' => 'No hay cuotas vencidas sin pagar', 'titulo' => 'Cuotas de préstamos o leasing vencidas sin pagar', 'cantidad' => ObligacionCuota::where('estado', 'pendiente')->where('vencimiento', '<=', $hasta)
                 ->whereHas('obligacion', fn ($q) => $q->where('estado', 'vigente'))->count(), 'bloquea' => false, 'url' => '/acreedores/obligaciones', 'ayuda' => 'Registra su pago para que el interés quede en el mes.'],
-            ['clave' => 'fuera_rcv', 'titulo' => 'Documentos del mes que no están en el RCV', 'cantidad' => $delMes()->where('en_rcv', false)->count(), 'bloquea' => false,
+            ['clave' => 'fuera_rcv', 'bien' => 'Todos los documentos del mes están en el RCV', 'titulo' => 'Documentos del mes que no están en el RCV', 'cantidad' => $delMes()->where('en_rcv', false)->count(), 'bloquea' => false,
                 'url' => "/reportes/cuadratura-rcv?mes={$periodo}", 'ayuda' => 'Carga el RCV del mes; si siguen fuera, revísalos con el proveedor.'],
-            ['clave' => 'f29', 'titulo' => $f29 ? 'El F29 guardado no coincide con lo centralizado' : 'Falta guardar la propuesta de F29', 'bloquea' => false, 'url' => "/acreedores/impuestos?periodo={$periodo}",
+            ['clave' => 'f29', 'bien' => 'El F29 coincide con lo centralizado', 'titulo' => $f29 ? 'El F29 guardado no coincide con lo centralizado' : 'Falta guardar la propuesta de F29', 'bloquea' => false, 'url' => "/acreedores/impuestos?periodo={$periodo}",
                 'cantidad' => (int) (! $f29 || (int) $f29->monto !== $centr['total']), 'ayuda' => 'Diferencias típicas: IVA débito de ventas no registradas en este sistema o remanente distinto.'],
         ];
 
         return $v;
+    }
+
+    /** Deuda con proveedores por documentos anteriores al inicio (pendientes, o pagados con nóminas de este sistema). */
+    public function saldoInicialMonto(): int
+    {
+        return (int) DocumentoCompra::historicos()->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)
+            ->where(fn ($q) => $q->whereIn('estado_pago', ['pendiente', 'en_nomina', 'revisar'])
+                ->orWhereIn('id', DB::table('nomina_pago_items')->where(['origen_tipo' => 'documento_compra', 'activo' => true])->select('origen_id')))
+            ->selectRaw('coalesce(sum(case when tipo_dte = 61 then -monto_total else monto_total end), 0) as s')->value('s');
+    }
+
+    /** Monto del saldo inicial contabilizado (null si no hay). */
+    public function saldoInicialVigente(): ?int
+    {
+        $a = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => self::ORIGEN_SALDO_INICIAL, 'origen_id' => $this->tenancy->id()])->orderByDesc('origen_version')->first();
+
+        return $a && ! Asiento::where('revierte_id', $a->id)->exists() ? (int) $a->total : null;
+    }
+
+    /**
+     * Asiento de apertura con la deuda a proveedores por documentos anteriores al inicio:
+     * Saldos de apertura por conciliar contra Proveedores, fechado el día de inicio.
+     */
+    public function cargarSaldoInicial(User $user): ?Asiento
+    {
+        $inicio = $this->contabilidad->inicio() ?? throw ValidationException::withMessages(['saldo' => 'Primero define el inicio de la contabilidad en Parámetros (Contabilidad y tesorería).']);
+        if ($this->cerrado(substr($inicio, 0, 7))) {
+            throw ValidationException::withMessages(['saldo' => 'El mes de inicio ya está cerrado: reábrelo para cambiar el saldo inicial.']);
+        }
+
+        return DB::transaction(function () use ($inicio, $user) {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['saldo_inicial:'.$this->tenancy->id()]);
+            $monto = $this->saldoInicialMonto();
+            $previo = Asiento::where(['tipo' => 'automatico', 'origen_tipo' => self::ORIGEN_SALDO_INICIAL, 'origen_id' => $this->tenancy->id()])->orderByDesc('origen_version')->first();
+            if ($previo && ! Asiento::where('revierte_id', $previo->id)->exists()) {
+                $this->contabilidad->revertir($previo, $user, 'Actualizar el saldo inicial', $inicio);
+            }
+            $a = $this->contabilidad->automatico(self::ORIGEN_SALDO_INICIAL, $this->tenancy->id(), $inicio, 'Saldo inicial de proveedores (documentos anteriores al '.CarbonImmutable::parse($inicio)->format('d-m-Y').')', [
+                ['apertura', max($monto, 0), max(-$monto, 0)],
+                ['proveedores', max(-$monto, 0), max($monto, 0)],
+            ], $user);
+            $this->auditoria->registrar('cierre.saldo_inicial', $a, null, ['monto' => $monto, 'inicio' => $inicio]);
+
+            return $a;
+        });
     }
 
     private function asientoVigente(?Cierre $c): ?int
@@ -199,7 +253,7 @@ class CierreMensual
         if (trim($motivo) === '') {
             throw ValidationException::withMessages(['motivo' => 'Indica el motivo de la reapertura.']);
         }
-        if ($this->contabilidad->cierreHasta() !== $hasta) {
+        if ($this->contabilidad->cierreDeclarado() !== $hasta) {
             throw ValidationException::withMessages(['periodo' => 'Solo se reabre el último mes cerrado.']);
         }
 

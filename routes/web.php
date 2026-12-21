@@ -205,6 +205,7 @@ Route::middleware('auth')->group(function () {
         Route::get('balances', [BalancesController::class, 'index'])->middleware('permiso:finanzas.balances-y-reportes.ver')->name('balances');
         Route::get('cierre-mensual', [CierreController::class, 'index'])->middleware('permiso:finanzas.cierre-mensual.ver')->name('cierre');
         Route::post('cierre-mensual/centralizar', [CierreController::class, 'centralizar'])->middleware('permiso:finanzas.cierre-mensual.editar')->name('cierre.centralizar');
+        Route::post('cierre-mensual/saldo-inicial', [CierreController::class, 'saldoInicial'])->middleware('permiso:finanzas.cierre-mensual.editar')->name('cierre.saldo-inicial');
         Route::post('cierre-mensual/cerrar', [CierreController::class, 'cerrar'])->middleware('permiso:finanzas.cierre-mensual.aprobar')->name('cierre.cerrar');
         Route::post('cierre-mensual/reabrir', [CierreController::class, 'reabrir'])->middleware('permiso:finanzas.cierre-mensual.aprobar')->name('cierre.reabrir');
     });

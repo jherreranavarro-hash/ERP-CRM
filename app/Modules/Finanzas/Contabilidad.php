@@ -48,6 +48,7 @@ class Contabilidad
         ['2.1.10', 'Cuentas por pagar a empresas relacionadas', 'pasivo', 'relacionadas_pagar'],
         ['3.1.01', 'Capital', 'patrimonio', 'capital'],
         ['3.1.02', 'Resultados acumulados', 'patrimonio', 'resultados_acumulados'],
+        ['3.1.03', 'Saldos de apertura por conciliar', 'patrimonio', 'apertura'],
         ['4.1.01', 'Ingresos por servicios', 'ingreso', 'ventas'],
         ['4.1.02', 'Otros ingresos', 'ingreso', 'otros_ingresos'],
         ['5.1.01', 'Remuneraciones', 'gasto', 'remuneraciones'],
@@ -262,12 +263,38 @@ class Contabilidad
         });
     }
 
-    /** Último día del período cerrado (AAAA-MM-DD), o null si no hay cierre. */
+    /**
+     * Último día cerrado (AAAA-MM-DD), o null. Lo anterior al inicio de la contabilidad
+     * en este sistema cuenta como cerrado.
+     */
     public function cierreHasta(): ?string
     {
-        $cierre = trim((string) $this->parametros->valor('contabilidad.cierre_hasta'));
+        $cierre = $this->cierreDeclarado();
+        $inicio = $this->inicio();
+        $antes = $inicio ? CarbonImmutable::parse($inicio)->subDay()->toDateString() : null;
 
-        return $cierre !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $cierre) ? $cierre : null;
+        return max($cierre, $antes) ?: null;
+    }
+
+    /** El último mes cerrado con el cierre mensual (sin contar el inicio). */
+    public function cierreDeclarado(): ?string
+    {
+        return $this->fechaParametro('contabilidad.cierre_hasta');
+    }
+
+    /** Primer día que se contabiliza en este sistema, o null si se lleva toda la historia. */
+    public function inicio(): ?string
+    {
+        $v = $this->fechaParametro('contabilidad.inicio');
+
+        return $v ? CarbonImmutable::parse($v)->startOfMonth()->toDateString() : null;
+    }
+
+    private function fechaParametro(string $clave): ?string
+    {
+        $v = trim((string) $this->parametros->valor($clave));
+
+        return $v !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null;
     }
 
     private function exigirPeriodoAbierto(CarbonImmutable $fecha): void

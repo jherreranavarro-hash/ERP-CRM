@@ -224,6 +224,8 @@ class Catalogo
                 'grupo' => 'negocio', 'sensible' => true, 'edita' => 'Finanzas',
                 'piso' => 'Todo asiento cuadra (debe = haber) y no se edita ni se borra: se corrige con un reverso. Los balances salen de los asientos, nunca se digitan.',
                 'parametros' => [
+                    'contabilidad.inicio' => ['etiqueta' => 'Inicio de la contabilidad en este sistema (AAAA-MM-DD, primer día de un mes)', 'tipo' => 'texto', 'inicial' => '', 'alcances' => self::GE,
+                        'ayuda' => 'Los documentos recibidos antes de esta fecha no se imputan: su deuda entra con el saldo inicial de proveedores y se pagan igual. Vacío: todo se imputa aquí.'],
                     'contabilidad.cierre_hasta' => ['etiqueta' => 'Período cerrado hasta (AAAA-MM-DD)', 'tipo' => 'texto', 'inicial' => '', 'alcances' => self::GE],
                     'conciliacion.dias_tolerancia' => ['etiqueta' => 'Días de diferencia tolerados al conciliar', 'tipo' => 'entero', 'inicial' => 3, 'min' => 0, 'max' => 15, 'unidad' => 'días', 'alcances' => self::GE],
                 ],

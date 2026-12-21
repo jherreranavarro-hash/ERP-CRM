@@ -16,6 +16,7 @@ class CierreController extends Controller
     public function index(Request $request, CierreMensual $cierres, Contabilidad $conta)
     {
         $hasta = $conta->cierreHasta();
+        $inicio = $conta->inicio();
         // Por defecto, el primer mes abierto (o el mes pasado si nunca se ha cerrado).
         $sugerido = $hasta ? CarbonImmutable::parse($hasta)->addDay()->format('Y-m') : now()->subMonthNoOverflow()->format('Y-m');
         $periodo = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->input('periodo')) ? $request->input('periodo') : $sugerido;
@@ -26,6 +27,8 @@ class CierreController extends Controller
             'periodo' => $periodo,
             'cerrado' => $cerrado,
             'cierre_hasta' => $hasta,
+            'inicio' => $inicio,
+            'saldo_inicial' => $inicio && substr($inicio, 0, 7) === $periodo ? ['monto' => $cierres->saldoInicialMonto(), 'vigente' => $cierres->saldoInicialVigente()] : null,
             'verificaciones' => $cerrado && $c?->verificaciones ? $c->verificaciones : $cierres->verificaciones($periodo),
             'centralizacion' => $cerrado && $c?->centralizacion ? $c->centralizacion : $cierres->centralizacion($periodo),
             'cierre' => $c ? [
@@ -45,6 +48,13 @@ class CierreController extends Controller
         $c = $cierres->centralizar($this->periodo($request), $request->user());
 
         return back()->with('exito', $c->centralizacion_asiento_id ? 'Impuestos centralizados.' : 'El mes no tiene impuestos que centralizar: queda listo para cerrar.');
+    }
+
+    public function saldoInicial(Request $request, CierreMensual $cierres)
+    {
+        $a = $cierres->cargarSaldoInicial($request->user());
+
+        return back()->with('exito', $a ? 'Saldo inicial de proveedores contabilizado por $'.number_format($a->total, 0, ',', '.').'.' : 'No hay deuda anterior al inicio: no se registró saldo inicial.');
     }
 
     public function cerrar(Request $request, CierreMensual $cierres)

@@ -25,15 +25,25 @@ class Vencimientos
             DocumentoCompra::with('tercero:id,rut,razon_social')->whereIn('estado_pago', ['pendiente', 'en_nomina', 'revisar'])
                 ->where('estado_sii', '!=', 'reclamado')->where('tipo_dte', '!=', 52)
                 ->when($hasta, fn ($q) => $q->where(fn ($q) => $q->where('fecha_vencimiento', '<=', $hasta)->orWhereNull('fecha_vencimiento')))
-                ->get()->each(fn (DocumentoCompra $d) => $filas->push([
-                    'clave' => "documento_compra:{$d->id}", 'tipo' => 'documento', 'origen_tipo' => 'documento_compra', 'id' => $d->id,
-                    'vence' => $d->fecha_vencimiento?->format('Y-m-d') ?? $d->fecha_emision?->format('Y-m-d'),
-                    'acreedor' => $d->tercero?->razon_social, 'rut' => $d->tercero?->rut, 'tercero_id' => $d->tercero_id,
-                    'detalle' => DocumentoCompra::TIPOS[$d->tipo_dte]." N° {$d->folio}", 'monto' => $d->signo() * $d->monto_total,
-                    'url' => "/documentos/compras/{$d->id}",
-                    'pagable' => $d->estado_imputacion === 'aprobado' && ! isset($enNomina['documento_compra'][$d->id]),
-                    'nota' => isset($enNomina['documento_compra'][$d->id]) ? 'En una nómina' : ($d->estado_imputacion !== 'aprobado' ? 'Falta contabilizar' : ($d->estado_pago === 'en_nomina' ? 'En nómina de la planilla' : null)),
-                ]));
+                ->get()->each(function (DocumentoCompra $d) use ($filas, $enNomina) {
+                    $h = $d->historico();   // anterior al inicio: su deuda está en el saldo inicial
+                    $nomina = isset($enNomina['documento_compra'][$d->id]);
+                    $filas->push([
+                        'clave' => "documento_compra:{$d->id}", 'tipo' => 'documento', 'origen_tipo' => 'documento_compra', 'id' => $d->id,
+                        'vence' => $d->fecha_vencimiento?->format('Y-m-d') ?? $d->fecha_emision?->format('Y-m-d'),
+                        'acreedor' => $d->tercero?->razon_social, 'rut' => $d->tercero?->rut, 'tercero_id' => $d->tercero_id,
+                        'detalle' => DocumentoCompra::TIPOS[$d->tipo_dte]." N° {$d->folio}", 'monto' => $d->signo() * $d->monto_total,
+                        'url' => "/documentos/compras/{$d->id}",
+                        'pagable' => ($h || $d->estado_imputacion === 'aprobado') && ! $nomina,
+                        'nota' => match (true) {
+                            $nomina => 'En una nómina',
+                            ! $h && $d->estado_imputacion !== 'aprobado' => 'Falta contabilizar',
+                            $d->estado_pago === 'en_nomina' => 'En nómina de la planilla',
+                            $h => 'Saldo inicial',
+                            default => null,
+                        },
+                    ]);
+                });
         }
         if (! $tipo || $tipo === 'honorarios') {
             BoletaHonorarios::with('tercero:id,rut,razon_social')->where('estado', 'contabilizada')->where('estado_pago', 'pendiente')

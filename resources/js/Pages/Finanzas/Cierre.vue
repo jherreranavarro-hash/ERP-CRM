@@ -8,12 +8,14 @@ import Campo from '@/Components/Campo.vue';
 import { fechaHora, pesos } from '@/lib/formato';
 import { usePermisos } from '@/lib/permisos';
 
-interface Verificacion { clave: string; titulo: string; cantidad: number; bloquea: boolean; url: string | null; ayuda: string }
+interface Verificacion { clave: string; bien?: string; titulo: string; cantidad: number; bloquea: boolean; url: string | null; ayuda: string }
 interface Centralizacion { iva_debito: number; iva_credito: number; remanente_anterior: number; iva_a_pagar: number; remanente_siguiente: number; retencion_honorarios: number; ppm: number; total: number }
 const props = defineProps<{
     periodo: string;
     cerrado: boolean;
     cierre_hasta: string | null;
+    inicio: string | null;
+    saldo_inicial: { monto: number; vigente: number | null } | null;
     verificaciones: Verificacion[];
     centralizacion: Centralizacion;
     cierre: {
@@ -30,14 +32,15 @@ const mes = ref(props.periodo);
 const ir = () => router.get('/finanzas/cierre-mensual', { periodo: mes.value }, { replace: true });
 const bloqueos = computed(() => props.verificaciones.filter((v) => v.bloquea && v.cantidad > 0));
 const soloCentralizacion = computed(() => bloqueos.value.length === 1 && bloqueos.value[0].clave === 'centralizacion');
-const nombreMes = computed(() => new Date(`${props.periodo}-15`).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }));
+const nombreMes = computed(() => { const t = new Date(`${props.periodo}-15T12:00:00`).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); });
 
 const post = (accion: string, datos: Record<string, string> = {}) => router.post(`/finanzas/cierre-mensual/${accion}`, { periodo: props.periodo, ...datos }, { preserveScroll: true });
 const reabriendo = ref(false);
 const motivo = ref('');
 const reabrir = () => router.post('/finanzas/cierre-mensual/reabrir', { periodo: props.periodo, motivo: motivo.value }, { preserveScroll: true, onSuccess: () => { reabriendo.value = false; motivo.value = ''; } });
-// Títulos cuando la verificación de sí o no está bien.
-const bien: Record<string, string> = { anterior: 'El mes anterior está cerrado', centralizacion: 'Impuestos centralizados', f29: 'El F29 coincide con lo centralizado' };
+// Verificaciones de sí o no: no muestran cantidad.
+const sinNumero = ['anterior', 'centralizacion', 'f29', 'saldo_inicial'];
+const antesDelInicio = computed(() => !!props.inicio && props.periodo < props.inicio.slice(0, 7));
 const ultimoCerrado = computed(() => props.cerrado && props.cierre_hasta?.startsWith(props.periodo));
 
 const lineas = computed(() => {
@@ -58,8 +61,8 @@ const lineas = computed(() => {
     <p v-for="e in errores" :key="e" class="mb-4 rounded-md bg-estado-error-bg px-4 py-3 text-[15px] text-estado-error">{{ e }}</p>
 
     <div class="mb-6 flex flex-wrap items-center gap-3">
-        <h2 class="titulo-ancho text-[20px] font-bold capitalize">{{ nombreMes }}</h2>
-        <Chip :tono="cerrado ? 'ok' : bloqueos.length ? 'alerta' : 'info'">{{ cerrado ? 'Cerrado' : bloqueos.length ? 'Con pendientes' : 'Listo para cerrar' }}</Chip>
+        <h2 class="titulo-ancho text-[20px] font-bold">{{ nombreMes }}</h2>
+        <Chip :tono="antesDelInicio ? 'neutro' : cerrado ? 'ok' : bloqueos.length ? 'alerta' : 'info'">{{ antesDelInicio ? 'Antes del inicio' : cerrado ? 'Cerrado' : bloqueos.length ? 'Con pendientes' : 'Listo para cerrar' }}</Chip>
         <span v-if="cierre?.cerrado_por && cerrado" class="text-[14px] text-grafito">Cerró {{ cierre.cerrado_por }} el {{ fechaHora(cierre.cerrado_at) }}</span>
         <span v-if="cierre?.reabierto_por && !cerrado" class="text-[14px] text-grafito">Reabierto por {{ cierre.reabierto_por }}: {{ cierre.motivo_reapertura }}</span>
         <div class="ml-auto flex gap-2">
@@ -69,14 +72,29 @@ const lineas = computed(() => {
         </div>
     </div>
 
-    <div class="grid gap-6 lg:grid-cols-3">
+    <p v-if="antesDelInicio" class="mb-6 rounded-md bg-estado-info-bg px-4 py-3 text-[15px] text-estado-info">
+        Este mes es anterior al inicio de la contabilidad en este sistema ({{ inicio?.split('-').reverse().join('-') }}): se lleva en los libros anteriores y aquí no se cierra.
+    </p>
+
+    <div v-if="saldo_inicial && !cerrado" class="tarjeta mb-6 flex flex-wrap items-center gap-4 p-4">
+        <div class="flex-1">
+            <div class="font-semibold">Saldo inicial de proveedores: <span class="num">{{ pesos(saldo_inicial.monto) }}</span></div>
+            <div class="text-[14px] text-grafito">
+                Deuda por documentos recibidos antes del {{ inicio?.split('-').reverse().join('-') }}: entra como apertura (Proveedores contra Saldos de apertura por conciliar) y esos documentos se pagan sin imputarlos.
+                <template v-if="saldo_inicial.vigente !== null"> Contabilizado: {{ pesos(saldo_inicial.vigente) }}.</template>
+            </div>
+        </div>
+        <button v-if="puede('finanzas.cierre-mensual.editar') && saldo_inicial.vigente !== saldo_inicial.monto" class="btn btn-secundario" @click="post('saldo-inicial')">{{ saldo_inicial.vigente === null ? 'Cargar saldo inicial' : 'Actualizar saldo inicial' }}</button>
+    </div>
+
+    <div v-if="!antesDelInicio" class="grid gap-6 lg:grid-cols-3">
         <div class="tarjeta lg:col-span-2">
             <h3 class="border-b border-linea px-4 py-3 font-semibold">Verificaciones</h3>
             <ul>
                 <li v-for="v in verificaciones" :key="v.clave" class="flex items-start gap-3 border-b border-linea px-4 py-3 last:border-0">
                     <Chip chico :tono="v.cantidad === 0 ? 'ok' : v.bloquea ? 'error' : 'alerta'">{{ v.cantidad === 0 ? 'Bien' : v.bloquea ? 'Bloquea' : 'Revisar' }}</Chip>
                     <div class="flex-1">
-                        <div class="font-semibold">{{ v.cantidad === 0 && bien[v.clave] ? bien[v.clave] : v.titulo }}<span v-if="v.cantidad > 0 && !bien[v.clave]" class="num">: {{ v.cantidad }}</span></div>
+                        <div class="font-semibold">{{ v.cantidad === 0 ? (v.bien ?? v.titulo) : v.titulo }}<span v-if="v.cantidad > 0 && !sinNumero.includes(v.clave)" class="num">: {{ v.cantidad }}</span></div>
                         <div v-if="v.cantidad > 0" class="text-[14px] text-grafito">{{ v.ayuda }}</div>
                     </div>
                     <Link v-if="v.url && v.cantidad > 0" :href="v.url" class="text-[14px] font-semibold text-naranja-profundo">Revisar</Link>

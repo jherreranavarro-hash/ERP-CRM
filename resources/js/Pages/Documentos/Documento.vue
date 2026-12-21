@@ -20,7 +20,7 @@ const props = defineProps<{
         estado_pago: string; medio_pago: string | null; nomina: number | null; categoria: string | null; tipo_servicio: string | null; observacion: string | null; origen: string; en_rcv: boolean;
         tiene_xml: boolean; detalle: { nombre: string; cantidad: number | null; precio: number | null; monto: number }[];
         estado_sii: string; reclamo_codigo: string | null; reclamo_at: string | null; plazo_reclamo: string | null; puede_responder: boolean;
-        estado_imputacion: string; imputable: boolean; motivo_rechazo: string | null; imputador: string | null; imputado_at: string | null; imputado_por_mi: boolean;
+        estado_imputacion: string; imputable: boolean; historico: boolean; motivo_rechazo: string | null; imputador: string | null; imputado_at: string | null; imputado_por_mi: boolean;
         aprobador: string | null; aprobado_at: string | null; asiento: { id: number; numero: number } | null;
     };
     lineas: Linea[];
@@ -38,7 +38,7 @@ const form = useForm<{ lineas: Linea[] }>({
 });
 const suma = computed(() => form.lineas.reduce((s, l) => s + (Number(l.monto) || 0), 0));
 const diferencia = computed(() => d.value.costo - suma.value);
-const editable = computed(() => d.value.imputable && d.value.estado_imputacion !== 'aprobado' && puede('documentos.por-imputar.editar'));
+const editable = computed(() => d.value.imputable && !d.value.historico && d.value.estado_imputacion !== 'aprobado' && puede('documentos.por-imputar.editar'));
 const cuenta = (id: number | null) => props.cuentas.find((c) => c.id === id);
 
 function agregar() {
@@ -147,6 +147,7 @@ const tonoImp: Record<string, 'alerta' | 'info' | 'ok'> = { pendiente: 'alerta',
         </div>
 
         <p v-if="!d.imputable" class="text-[15px] text-grafito">Este documento no se imputa: está nulo, reclamado o es una guía de despacho.</p>
+        <p v-else-if="d.historico" class="text-[15px] text-grafito">Recibido antes del inicio de la contabilidad en este sistema: no se imputa aquí. Su deuda entra con el saldo inicial de proveedores y se paga desde Tesorería → Vencimientos.</p>
         <template v-else>
             <p v-if="d.motivo_rechazo" class="mb-4 rounded bg-estado-error-bg p-3 text-[14px] text-estado-error">Reparto rechazado: {{ d.motivo_rechazo }}</p>
             <p v-if="d.imputador" class="mb-1 text-[14px] text-grafito">Imputado por {{ d.imputador }} el {{ fechaHora(d.imputado_at) }}.</p>

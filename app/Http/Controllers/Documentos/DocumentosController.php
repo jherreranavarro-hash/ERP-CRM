@@ -38,7 +38,7 @@ class DocumentosController extends Controller
                 'tiene_xml' => (bool) $d->xml_ruta, 'detalle' => $d->detalle ?? [],
                 'estado_sii' => $d->estado_sii, 'reclamo_codigo' => $d->reclamo_codigo, 'reclamo_at' => $d->reclamo_at?->toIso8601String(), 'plazo_reclamo' => $d->plazoReclamo(),
                 'puede_responder' => $d->estado_sii === 'sin_accion' && $d->fecha_recepcion && now()->toDateString() <= $d->plazoReclamo(),
-                'estado_imputacion' => $d->estado_imputacion, 'imputable' => $d->imputable(), 'motivo_rechazo' => $d->motivo_rechazo,
+                'estado_imputacion' => $d->estado_imputacion, 'imputable' => $d->imputable(), 'historico' => $d->historico() && $d->estado_imputacion === 'pendiente', 'motivo_rechazo' => $d->motivo_rechazo,
                 'imputador' => $d->imputador?->name, 'imputado_at' => $d->imputado_at?->toIso8601String(), 'imputado_por_mi' => $d->imputado_por === $u->id,
                 'aprobador' => $d->aprobador?->name, 'aprobado_at' => $d->aprobado_at?->toIso8601String(),
                 'asiento' => $d->asiento ? ['id' => $d->asiento->id, 'numero' => $d->asiento->numero] : null,
